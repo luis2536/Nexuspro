@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Nexus Ops Pro</string>
+    <string name="status_local_db_active">Local DB Activa • Wi-Fi Local</string>
+    <string name="action_close_shift">CERRAR TURNO</string>
+</resources>

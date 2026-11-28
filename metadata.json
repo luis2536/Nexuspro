@@ -1,0 +1,6 @@
+{
+  "name": "Nexus Ops Pro",
+  "description": "Ecosistema SaaS Multi-Nicho Local-First de POS, Operaciones, Caja e Inventario",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

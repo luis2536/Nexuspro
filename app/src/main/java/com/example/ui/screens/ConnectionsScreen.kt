@@ -1,0 +1,500 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Http
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.local.AppConfigEntity
+import com.example.data.local.UserAccountEntity
+import com.example.data.model.BusinessNiche
+import com.example.data.model.WebhookLogEntry
+import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.NexusBg
+import com.example.ui.theme.NexusBorder
+import com.example.ui.theme.NexusCard
+import com.example.ui.theme.NexusCardElevated
+import com.example.ui.theme.NexusTextPrimary
+import com.example.ui.theme.NexusTextSecondary
+import com.example.ui.theme.StatusDanger
+import com.example.ui.theme.StatusSuccess
+import com.example.util.Formatters
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConnectionsScreen(
+    config: AppConfigEntity,
+    activeUser: UserAccountEntity?,
+    currentNiche: BusinessNiche,
+    webhookLogs: List<WebhookLogEntry>,
+    onLogout: () -> Unit,
+    onSwitchNiche: (BusinessNiche) -> Unit,
+    onSaveConfig: (
+        businessName: String,
+        businessAddress: String,
+        ownerPhone: String,
+        webhookUrl: String,
+        clientTemplate: String,
+        shiftTemplate: String
+    ) -> Unit,
+    onForceSendShiftWhatsApp: () -> Unit,
+    onTestWebhook: (String) -> Unit,
+    onExportJsonBackup: () -> Unit,
+    onImportJsonBackup: () -> Unit,
+    onResetDemo: () -> Unit,
+    onWipeAll: () -> Unit
+) {
+    val accent = currentNiche.accentColor
+
+    var businessName by remember(config.businessName) { mutableStateOf(config.businessName) }
+    var businessAddress by remember(config.businessAddress) { mutableStateOf(config.businessAddress) }
+    var ownerPhone by remember(config.ownerPhone) { mutableStateOf(config.ownerPhone) }
+    var webhookUrl by remember(config.webhookUrl) { mutableStateOf(config.webhookUrl) }
+    var clientTemplate by remember(config.clientReceiptTemplate) { mutableStateOf(config.clientReceiptTemplate) }
+    var shiftTemplate by remember(config.shiftCloseTemplate) { mutableStateOf(config.shiftCloseTemplate) }
+
+    // Danger Zone Double-Confirmation State: 0 = idle, 1 = step1, 2 = step2
+    var dangerAction by remember { mutableStateOf<String?>(null) } // "RESET" or "WIPE"
+    var dangerStep by remember { mutableIntStateOf(0) }
+
+    val templateVariables = listOf("{cliente}", "{ticket}", "{total}", "{bs}", "{turno}", "{neto}")
+
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NexusBg)
+    ) {
+        // 0. SaaS User Account Card
+        if (activeUser != null) {
+            item {
+                Surface(
+                    color = NexusCard,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_enterprise_badge_1794571746391),
+                                contentDescription = "Cuenta SaaS",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(activeUser.fullName, fontWeight = FontWeight.Bold, color = NexusTextPrimary, fontSize = 14.sp)
+                                Text("${activeUser.email} • ${activeUser.role}", fontSize = 11.sp, color = accent)
+                                Text("Workspace: ${activeUser.companyName}", fontSize = 11.sp, color = NexusTextSecondary)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onLogout,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, StatusDanger.copy(alpha = 0.6f))
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, null, tint = StatusDanger, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Salir", color = StatusDanger, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Multi-Niche Quick Demo Switcher
+        item {
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, NexusBorder)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Motor Multi-Nicho (Demo Instantánea)", style = MaterialTheme.typography.titleSmall, color = NexusTextPrimary, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BusinessNiche.entries.forEach { niche ->
+                            val selected = niche == currentNiche
+                            Surface(
+                                color = if (selected) niche.accentColor.copy(alpha = 0.2f) else NexusCardElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, if (selected) niche.accentColor else NexusBorder),
+                                modifier = Modifier.clickable { onSwitchNiche(niche) }
+                            ) {
+                                Text(
+                                    text = niche.defaultBusinessName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) niche.accentColor else NexusTextPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. WhatsApp Business Automation & Force Shift Close
+        item {
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, NexusBorder)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Automatización WhatsApp (https://wa.me/)", style = MaterialTheme.typography.titleSmall, color = NexusTextPrimary, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = businessName,
+                        onValueChange = { businessName = it },
+                        label = { Text("Nombre Comercial") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = businessAddress,
+                        onValueChange = { businessAddress = it },
+                        label = { Text("Dirección Local") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = ownerPhone,
+                        onValueChange = { ownerPhone = it },
+                        label = { Text("Teléfono Dueño / Admin (Ej. 584125550199)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("owner_phone_input")
+                    )
+
+                    Text("Variables dinámicas (toca para insertar en Plantilla Cierre):", fontSize = 11.sp, color = NexusTextSecondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        templateVariables.forEach { v ->
+                            AssistChip(
+                                onClick = { shiftTemplate = "$shiftTemplate $v" },
+                                label = { Text(v, fontFamily = JetBrainsMono, fontSize = 11.sp, color = accent) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = clientTemplate,
+                        onValueChange = { clientTemplate = it },
+                        label = { Text("1. Plantilla Comprobante Digital Cliente") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = shiftTemplate,
+                        onValueChange = { shiftTemplate = it },
+                        label = { Text("2. Plantilla Cierre de Turno Oficial Admin") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                onSaveConfig(businessName, businessAddress, ownerPhone, webhookUrl, clientTemplate, shiftTemplate)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = NexusBg),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Save, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Guardar", fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = {
+                                onSaveConfig(businessName, businessAddress, ownerPhone, webhookUrl, clientTemplate, shiftTemplate)
+                                onForceSendShiftWhatsApp()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess, contentColor = NexusBg),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .testTag("force_whatsapp_shift_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Forzar Envío Cuadre", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Webhook URL (n8n / Make / FastAPI / Google Sheets)
+        item {
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, NexusBorder)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Http, null, tint = accent)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Webhook API (n8n / Make / FastAPI)", style = MaterialTheme.typography.titleSmall, color = NexusTextPrimary, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "Cada venta y cierre de turno dispara automáticamente un JSON POST hacia tu servidor local o en la nube.",
+                        fontSize = 12.sp,
+                        color = NexusTextSecondary
+                    )
+                    OutlinedTextField(
+                        value = webhookUrl,
+                        onValueChange = { webhookUrl = it },
+                        placeholder = { Text("https://n8n.tudominio.com/webhook/nexus-ops") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("webhook_url_input")
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                onSaveConfig(businessName, businessAddress, ownerPhone, webhookUrl, clientTemplate, shiftTemplate)
+                                onTestWebhook(webhookUrl)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Probar Webhook", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    if (webhookLogs.isNotEmpty()) {
+                        HorizontalDivider(color = NexusBorder)
+                        Text("Últimos Disparos", fontSize = 11.sp, color = NexusTextSecondary)
+                        webhookLogs.take(4).forEach { log ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("${log.eventType} • ${log.message}", fontFamily = JetBrainsMono, fontSize = 11.sp, color = if (log.success) StatusSuccess else StatusDanger, modifier = Modifier.weight(1f))
+                                Text(Formatters.timeOnly(log.timestamp), fontFamily = JetBrainsMono, fontSize = 10.sp, color = NexusTextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Local Database JSON Export / Import
+        item {
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, NexusBorder)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Backup, null, tint = accent)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Base de Datos Local • Respaldo JSON", style = MaterialTheme.typography.titleSmall, color = NexusTextPrimary, fontWeight = FontWeight.Bold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onExportJsonBackup,
+                            colors = ButtonDefaults.buttonColors(containerColor = NexusCardElevated, contentColor = NexusTextPrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Exportar JSON", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = onImportJsonBackup,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.UploadFile, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Importar JSON", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Danger Zone (Double Confirmation)
+        item {
+            Surface(
+                color = StatusDanger.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, StatusDanger.copy(alpha = 0.45f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Warning, null, tint = StatusDanger)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Zona de Peligro", style = MaterialTheme.typography.titleSmall, color = StatusDanger, fontWeight = FontWeight.Bold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                dangerAction = "RESET"
+                                dangerStep = 1
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, StatusDanger),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("reset_demo_button")
+                        ) {
+                            Icon(Icons.Default.RestartAlt, null, tint = StatusDanger, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Resetear Demo", color = StatusDanger, fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = {
+                                dangerAction = "WIPE"
+                                dangerStep = 1
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = StatusDanger, contentColor = Color.White),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("wipe_all_button")
+                        ) {
+                            Icon(Icons.Default.DeleteForever, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Borrar Todo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Double Confirmation Dialogs
+    if (dangerStep == 1 && dangerAction != null) {
+        AlertDialog(
+            onDismissRequest = { dangerStep = 0; dangerAction = null },
+            containerColor = NexusCard,
+            title = { Text("Confirmación (1/2)", color = StatusDanger) },
+            text = {
+                Text(
+                    if (dangerAction == "RESET") {
+                        "Esto cerrará el turno activo, borrará las ventas actuales y restaurará los datos de demostración iniciales."
+                    } else {
+                        "Esto eliminará permanentemente turnos, ventas, compras, inventario y clientes locales."
+                    },
+                    color = NexusTextPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { dangerStep = 2 },
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusDanger, contentColor = Color.White)
+                ) {
+                    Text("Continuar (Paso 2)", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dangerStep = 0; dangerAction = null }) {
+                    Text("Cancelar", color = NexusTextSecondary)
+                }
+            }
+        )
+    }
+
+    if (dangerStep == 2 && dangerAction != null) {
+        AlertDialog(
+            onDismissRequest = { dangerStep = 0; dangerAction = null },
+            containerColor = NexusCard,
+            title = { Text("Confirmación Final (2/2)", color = StatusDanger) },
+            text = {
+                Text(
+                    "¿Estás 100% seguro de ejecutar esta acción irreversible?",
+                    color = NexusTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (dangerAction == "RESET") onResetDemo() else onWipeAll()
+                        dangerStep = 0
+                        dangerAction = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusDanger, contentColor = Color.White)
+                ) {
+                    Text("SÍ, EJECUTAR AHORA", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dangerStep = 0; dangerAction = null }) {
+                    Text("Abortar", color = NexusTextSecondary)
+                }
+            }
+        )
+    }
+}
