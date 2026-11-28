@@ -308,7 +308,8 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                             onModeChange = vm::setOperationMode,
                             onAdvanceStage = vm::advanceOperationStage,
                             onAdvanceDelivery = vm::advanceDeliveryStatus,
-                            onUpdateGpsAndDriver = vm::updateOrderGpsAndDriver
+                            onUpdateGpsAndDriver = vm::updateOrderGpsAndDriver,
+                            onNotify = vm::emitMessage
                         )
 
                         AppTab.RECONCILIATION -> ReconciliationScreen(

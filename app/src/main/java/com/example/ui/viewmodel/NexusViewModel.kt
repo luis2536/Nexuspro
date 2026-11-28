@@ -444,7 +444,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                 InventoryItemEntity(
                     id = "inv_${UUID.randomUUID().toString().take(8)}",
                     nicheCode = config.value.activeNicheCode,
-                    sku = sku.ifBlank { "INS-NEW" }.uppercase(),
+                    sku = sku.ifBlank { "INS-NEW" }.uppercase(Locale.ROOT),
                     name = name.trim(),
                     unit = unit,
                     currentStock = initialStock,
@@ -519,17 +519,32 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch {
             val current = config.value
+            val trimmedWebhook = webhookUrl.trim()
+            val webhookValidation = if (trimmedWebhook.isNotBlank()) {
+                WebhookClient.validateWebhookUrl(trimmedWebhook)
+            } else {
+                null
+            }
+            val safeWebhookUrl = when {
+                trimmedWebhook.isBlank() -> ""
+                webhookValidation?.isValid == true -> webhookValidation.normalizedUrl
+                else -> current.webhookUrl
+            }
             repository.updateConfig(
                 current.copy(
                     businessName = businessName.trim().ifBlank { current.businessName },
                     businessAddress = businessAddress.trim(),
                     ownerPhone = ownerPhone.trim(),
-                    webhookUrl = webhookUrl.trim(),
+                    webhookUrl = safeWebhookUrl,
                     clientReceiptTemplate = clientTemplate,
                     shiftCloseTemplate = shiftTemplate
                 )
             )
-            _snackbarEvents.tryEmit("Configuración y plantillas guardadas localmente")
+            if (webhookValidation != null && !webhookValidation.isValid) {
+                _snackbarEvents.tryEmit("Configuración guardada • Webhook rechazado: ${webhookValidation.errorMessage}")
+            } else {
+                _snackbarEvents.tryEmit("Configuración y plantillas guardadas localmente")
+            }
         }
     }
 

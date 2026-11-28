@@ -22,7 +22,18 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Set up Android SDK & Accept Licenses (API 36.1)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: >
+            platform-tools
+            platforms;android-36
+            platforms;android-36.1
+            build-tools;36.0.0
+
       - name: Prepare debug keystore and environment config
+        env:
+          MAPS_API_KEY_SECRET: ${{ secrets.MAPS_API_KEY }}
         run: |
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -35,6 +46,9 @@ jobs:
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
+          if [ -n "$MAPS_API_KEY_SECRET" ]; then
+            sed -i "s/^MAPS_API_KEY=.*/MAPS_API_KEY=$MAPS_API_KEY_SECRET/" .env || echo "MAPS_API_KEY=$MAPS_API_KEY_SECRET" >> .env
+          fi
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -42,10 +56,31 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Run Unit & Robolectric Tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+        run: >
+          gradle :app:testDebugUnitTest
+          --no-daemon
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          -Dorg.gradle.workers.max=2
+          -Dorg.gradle.configuration-cache=false
+
+      - name: Run Android Lint Verification
+        run: >
+          gradle :app:lintDebug
+          --no-daemon
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          -Dorg.gradle.workers.max=2
+          -Dorg.gradle.configuration-cache=false
 
       - name: Assemble Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: >
+          gradle :app:assembleDebug
+          --no-daemon
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          -Dorg.gradle.workers.max=2
+          -Dorg.gradle.configuration-cache=false
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4

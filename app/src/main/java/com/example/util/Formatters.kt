@@ -19,10 +19,11 @@ import kotlin.math.floor
 
 object Formatters {
     private val usdFormat = NumberFormat.getCurrencyInstance(Locale.US)
+    private val veLocale = Locale.Builder().setLanguage("es").setRegion("VE").build()
 
     fun usd(amount: Double): String = usdFormat.format(amount)
 
-    fun bs(amount: Double): String = String.format(Locale("es", "VE"), "Bs. %,.2f", amount)
+    fun bs(amount: Double): String = String.format(veLocale, "Bs. %,.2f", amount)
 
     fun qty(amount: Double, unit: String): String {
         val formatted = if (amount % 1.0 == 0.0) {

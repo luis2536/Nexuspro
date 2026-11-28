@@ -112,8 +112,10 @@ fun PosScreen(
         derivedStateOf {
             products.filter { p ->
                 val matchesCat = selectedCategory == "Todos" || p.category == selectedCategory
-                val q = searchQuery.trim().lowercase()
-                val matchesSearch = q.isBlank() || p.name.lowercase().contains(q) || p.sku.lowercase().contains(q)
+                val q = searchQuery.trim().lowercase(java.util.Locale.ROOT)
+                val matchesSearch = q.isBlank() ||
+                    p.name.lowercase(java.util.Locale.ROOT).contains(q) ||
+                    p.sku.lowercase(java.util.Locale.ROOT).contains(q)
                 matchesCat && matchesSearch
             }
         }

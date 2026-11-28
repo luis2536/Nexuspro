@@ -85,7 +85,7 @@ fun ShiftOpeningScreen(
     var initialCashUsd by remember { mutableStateOf("100.00") }
     var initialCashBs by remember { mutableStateOf("1500.00") }
     var exchangeRate by remember(config.exchangeRateBs) {
-        mutableStateOf(String.format("%.2f", config.exchangeRateBs))
+        mutableStateOf(String.format(java.util.Locale.US, "%.2f", config.exchangeRateBs))
     }
 
     val accent = selectedNiche.accentColor

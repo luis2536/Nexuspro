@@ -7,9 +7,52 @@ import com.example.data.model.OperationMode
 import com.example.data.model.RecipeIngredient
 import com.example.data.model.UserRole
 import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 object SecurityHash {
-    fun sha256(password: String, salt: String): String {
+    private const val PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256"
+    private const val PBKDF2_ITERATIONS = 10_000
+    private const val PBKDF2_KEY_BITS = 256
+    private const val PBKDF2_PREFIX = "pbkdf2_v1:"
+    private val secureRandom = SecureRandom()
+
+    fun generateSalt(): String {
+        val bytes = ByteArray(16)
+        secureRandom.nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun hashPassword(password: String, salt: String): String {
+        val spec = PBEKeySpec(
+            password.toCharArray(),
+            salt.toByteArray(Charsets.UTF_8),
+            PBKDF2_ITERATIONS,
+            PBKDF2_KEY_BITS
+        )
+        return try {
+            val factory = SecretKeyFactory.getInstance(PBKDF2_ALGORITHM)
+            val derived = factory.generateSecret(spec).encoded
+            PBKDF2_PREFIX + derived.joinToString("") { "%02x".format(it) }
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    fun verifyPassword(password: String, salt: String, storedHash: String): Boolean {
+        val expected = if (storedHash.startsWith(PBKDF2_PREFIX)) {
+            hashPassword(password, salt)
+        } else {
+            legacySha256(password, salt)
+        }
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            storedHash.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun legacySha256(password: String, salt: String): String {
         val bytes = MessageDigest.getInstance("SHA-256")
             .digest("$salt:$password".toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }
@@ -34,8 +77,8 @@ object DemoDataSeeder {
 
     fun seedUsers(): List<UserAccountEntity> {
         val now = System.currentTimeMillis()
-        val adminSalt = "nx_demo_salt_01"
-        val cashSalt = "nx_demo_salt_02"
+        val adminSalt = "9f4b8c1d7e2a6035c8d4e1f2a3b4c5d6"
+        val cashSalt = "3a7e1f9b5c2d8046e1f3a5b7c9d2e4f6"
         return listOf(
             UserAccountEntity(
                 id = "usr_demo_admin",
@@ -44,7 +87,7 @@ object DemoDataSeeder {
                 companyName = "Street Food Pro",
                 role = UserRole.ADMIN.label,
                 nicheCode = BusinessNiche.RESTAURANT.code,
-                passwordHash = SecurityHash.sha256("1234", adminSalt),
+                passwordHash = SecurityHash.hashPassword("1234", adminSalt),
                 salt = adminSalt,
                 createdAt = now - 86_400_000L,
                 lastLoginAt = now - 3_600_000L
@@ -56,7 +99,7 @@ object DemoDataSeeder {
                 companyName = "AguaPura Pro",
                 role = UserRole.CASHIER.label,
                 nicheCode = BusinessNiche.WATER_PLANT.code,
-                passwordHash = SecurityHash.sha256("1234", cashSalt),
+                passwordHash = SecurityHash.hashPassword("1234", cashSalt),
                 salt = cashSalt,
                 createdAt = now - 172_800_000L,
                 lastLoginAt = now - 7_200_000L

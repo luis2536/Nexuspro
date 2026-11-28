@@ -10,6 +10,7 @@ import com.example.data.local.SupplyPurchaseEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.model.JsonCodec
 import com.example.data.model.PaymentMethod
+import java.util.Locale
 
 object ReportPrintHelper {
 
@@ -63,7 +64,7 @@ object ReportPrintHelper {
           <div>Fecha: ${Formatters.dateTime(tx.createdAt)}</div>
           <div>Turno: ${escapeHtml(tx.shiftId)}</div>
           <div>Cliente: ${escapeHtml(tx.customerName)}</div>
-          <div>Tasa BCV: ${String.format("%.2f", tx.exchangeRate)} Bs/$</div>
+          <div>Tasa BCV: ${String.format(Locale.US, "%.2f", tx.exchangeRate)} Bs/$</div>
           <div class="line"></div>
           <table>$itemRows</table>
           <div class="line"></div>
@@ -132,7 +133,7 @@ object ReportPrintHelper {
             <h2>${escapeHtml(businessName)} — AUDITORÍA DE TURNO</h2>
             <div>${escapeHtml(businessAddress)}</div>
             <div>Turno: <b>${escapeHtml(shift.shiftType)}</b> (${escapeHtml(shift.id)}) | Operador: <b>${escapeHtml(shift.operatorName)}</b></div>
-            <div>Apertura: ${Formatters.dateTime(shift.openedAt)} | Tasa: ${String.format("%.2f", shift.exchangeRateAtOpen)} Bs/$</div>
+            <div>Apertura: ${Formatters.dateTime(shift.openedAt)} | Tasa: ${String.format(Locale.US, "%.2f", shift.exchangeRateAtOpen)} Bs/$</div>
           </div>
           <div class="kpi">
             <div>Ventas Brutas: <b>${Formatters.usd(grossUsd)}</b> (${Formatters.bs(grossBs)})</div>
@@ -156,7 +157,11 @@ object ReportPrintHelper {
     }
 
     fun printHtml(context: Context, jobName: String, html: String, isThermal80mm: Boolean) {
-        val webView = WebView(context)
+        val webView = WebView(context).apply {
+            settings.javaScriptEnabled = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
                 val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
@@ -180,4 +185,6 @@ object ReportPrintHelper {
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&#39;")
 }

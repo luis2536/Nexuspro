@@ -123,7 +123,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `saas user registration and login verifies sha256 credentials`() = runTest {
+    fun `saas user registration and login verifies pbkdf2 credentials`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, NexusOpsDatabase::class.java)
             .allowMainThreadQueries()
@@ -140,6 +140,8 @@ class ExampleRobolectricTest {
             password = "nexus2026"
         )
         assertTrue(regRes is com.example.data.local.AuthResult.Success)
+        val user = (regRes as com.example.data.local.AuthResult.Success).user
+        assertTrue(user.passwordHash.startsWith("pbkdf2_v1:"))
 
         val badLogin = repo.loginUser("ana@nexus.ve", "wrong")
         assertTrue(badLogin is com.example.data.local.AuthResult.Error)
@@ -148,5 +150,39 @@ class ExampleRobolectricTest {
         assertTrue(goodLogin is com.example.data.local.AuthResult.Success)
 
         db.close()
+    }
+
+    @Test
+    fun `webhook url validator enforces https externally and blocks metadata`() {
+        val externalHttps = com.example.util.WebhookClient.validateWebhookUrl("https://api.nexusops.pro/hook")
+        assertTrue(externalHttps.isValid)
+
+        val localHttp = com.example.util.WebhookClient.validateWebhookUrl("http://192.168.1.50:8080/webhook")
+        assertTrue(localHttp.isValid)
+
+        val externalHttp = com.example.util.WebhookClient.validateWebhookUrl("http://example.com/webhook")
+        assertTrue(!externalHttp.isValid)
+
+        val metadataIp = com.example.util.WebhookClient.validateWebhookUrl("http://169.254.169.254/latest/meta-data/")
+        assertTrue(!metadataIp.isValid)
+    }
+
+    @Test
+    fun `geo tracking utils calculates realistic haversine distance eta and maps uri`() {
+        val dist = com.example.util.GeoTrackingUtils.haversineDistanceKm(
+            com.example.util.GeoTrackingUtils.STORE_ORIGIN_LAT,
+            com.example.util.GeoTrackingUtils.STORE_ORIGIN_LNG,
+            10.4961,
+            -66.8510
+        )
+        assertTrue(dist in 2.5..4.5)
+        val eta = com.example.util.GeoTrackingUtils.estimateEtaMinutes(dist)
+        assertTrue(eta in 4..15)
+        val mid = com.example.util.GeoTrackingUtils.interpolateCoordinate(10.0, -66.0, 10.2, -66.2, 0.5f)
+        assertEquals(10.1, mid.first, 0.0001)
+        assertEquals(-66.1, mid.second, 0.0001)
+
+        val uri = com.example.util.GeoTrackingUtils.buildGoogleMapsDirectionsUri(10.4961, -66.8510, "Altamira")
+        assertEquals("geo", uri.scheme)
     }
 }

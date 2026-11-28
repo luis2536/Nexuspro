@@ -301,7 +301,7 @@ fun TopOperationalHeader(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "${String.format("%.2f", config.exchangeRateBs)} Bs/$",
+                        text = "${String.format(java.util.Locale.US, "%.2f", config.exchangeRateBs)} Bs/$",
                         fontFamily = JetBrainsMono,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -408,7 +408,7 @@ fun ExchangeRateDialog(
     onConfirm: (Double) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var rateText by remember { mutableStateOf(String.format("%.2f", currentRate)) }
+    var rateText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.2f", currentRate)) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

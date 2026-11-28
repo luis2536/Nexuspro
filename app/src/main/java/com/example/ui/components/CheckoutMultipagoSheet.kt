@@ -124,10 +124,10 @@ fun CheckoutMultipagoSheet(
 
     var selectedMethod by remember { mutableStateOf(PaymentMethod.CASH_USD) }
     var amountInput by remember(remainingUsd) {
-        mutableStateOf(String.format("%.2f", if (remainingUsd > 0.0) remainingUsd else totalDueUsd))
+        mutableStateOf(String.format(java.util.Locale.US, "%.2f", if (remainingUsd > 0.0) remainingUsd else totalDueUsd))
     }
     var cashTenderedInput by remember(remainingUsd) {
-        mutableStateOf(String.format("%.2f", if (remainingUsd > 0.0) remainingUsd else totalDueUsd))
+        mutableStateOf(String.format(java.util.Locale.US, "%.2f", if (remainingUsd > 0.0) remainingUsd else totalDueUsd))
     }
     var referenceInput by remember { mutableStateOf("") }
     var batchInput by remember { mutableStateOf("") }

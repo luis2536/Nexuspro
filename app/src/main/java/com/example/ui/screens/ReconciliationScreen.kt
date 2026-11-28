@@ -20,11 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +65,7 @@ import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.viewmodel.ShiftFinancialSummary
 import com.example.util.Formatters
+import java.util.Locale
 
 @Composable
 fun ReconciliationScreen(
@@ -236,7 +237,7 @@ fun ReconciliationScreen(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.ReceiptLong, null, tint = NexusTextSecondary)
+                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, tint = NexusTextSecondary)
                         Spacer(Modifier.width(8.dp))
                         Text("Aún no hay ventas en este turno", color = NexusTextSecondary)
                     }
@@ -346,7 +347,7 @@ fun ReconciliationScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = businessName.uppercase(),
+                                text = businessName.uppercase(Locale.getDefault()),
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
@@ -465,7 +466,7 @@ private fun PaymentAnalyticsChartCard(
                     ) {
                         Text(method.displayName, fontSize = 11.sp, color = NexusTextSecondary)
                         Text(
-                            "${Formatters.usd(amt)} (${String.format("%.0f", pct)}%)",
+                            "${Formatters.usd(amt)} (${String.format(Locale.US, "%.0f", pct)}%)",
                             fontFamily = JetBrainsMono,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,

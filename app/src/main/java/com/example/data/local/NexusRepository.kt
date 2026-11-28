@@ -86,7 +86,7 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         niche: BusinessNiche,
         password: String
     ): AuthResult {
-        val cleanEmail = email.trim().lowercase()
+        val cleanEmail = email.trim().lowercase(Locale.ROOT)
         val cleanName = fullName.trim()
         if (cleanName.length < 2) return AuthResult.Error("Ingresa tu nombre completo")
         if (!cleanEmail.contains("@") || cleanEmail.length < 5) {
@@ -100,7 +100,7 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         }
 
         val now = System.currentTimeMillis()
-        val salt = UUID.randomUUID().toString().take(12)
+        val salt = SecurityHash.generateSalt()
         val newUser = UserAccountEntity(
             id = "usr_${UUID.randomUUID().toString().take(8)}",
             fullName = cleanName,
@@ -108,7 +108,7 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             companyName = companyName.trim().ifBlank { niche.defaultBusinessName },
             role = role.label,
             nicheCode = niche.code,
-            passwordHash = SecurityHash.sha256(password, salt),
+            passwordHash = SecurityHash.hashPassword(password, salt),
             salt = salt,
             createdAt = now,
             lastLoginAt = now
@@ -129,14 +129,13 @@ class NexusRepository(private val db: NexusOpsDatabase) {
     }
 
     suspend fun loginUser(email: String, password: String): AuthResult {
-        val cleanEmail = email.trim().lowercase()
+        val cleanEmail = email.trim().lowercase(Locale.ROOT)
         if (cleanEmail.isBlank() || password.isBlank()) {
             return AuthResult.Error("Completa correo y contraseña")
         }
         val user = userDao.getByEmail(cleanEmail)
             ?: return AuthResult.Error("Usuario no encontrado en base local")
-        val computed = SecurityHash.sha256(password, user.salt)
-        if (computed != user.passwordHash) {
+        if (!SecurityHash.verifyPassword(password, user.salt, user.passwordHash)) {
             return AuthResult.Error("Contraseña incorrecta")
         }
         val updated = user.copy(lastLoginAt = System.currentTimeMillis())
@@ -248,7 +247,7 @@ class NexusRepository(private val db: NexusOpsDatabase) {
     ): ShiftEntity {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         val shift = ShiftEntity(
-            id = "TRN-$stamp-${UUID.randomUUID().toString().take(4).uppercase()}",
+            id = "TRN-$stamp-${UUID.randomUUID().toString().take(4).uppercase(Locale.ROOT)}",
             shiftType = shiftType.label,
             operatorName = operatorName.trim().ifBlank { "Operador Principal" },
             nicheCode = niche.code,

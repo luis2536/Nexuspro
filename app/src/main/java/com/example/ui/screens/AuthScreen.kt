@@ -514,7 +514,7 @@ fun AuthScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
-                                                text = user.fullName.take(1).uppercase(),
+                                                text = user.fullName.take(1).uppercase(java.util.Locale.getDefault()),
                                                 fontWeight = FontWeight.Bold,
                                                 color = userNiche.accentColor
                                             )
