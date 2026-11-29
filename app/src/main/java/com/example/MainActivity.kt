@@ -63,17 +63,22 @@ import com.example.ui.screens.PosScreen
 import com.example.ui.screens.ReconciliationScreen
 import com.example.ui.screens.ShiftOpeningScreen
 import com.example.ui.screens.StockScreen
+import com.example.ui.screens.citysmart.CitySmartScreen
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusCard
 import com.example.ui.theme.NexusOpsTheme
 import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.viewmodel.NexusViewModel
+import com.example.util.configureAppCheck
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // STEP 1: Configure Firebase App Check with launch intent before any UI or ViewModels
+        configureAppCheck(this, intent)
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(NexusCard.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(NexusCard.toArgb())
@@ -97,6 +102,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
     val activeShift by vm.activeShift.collectAsStateWithLifecycle()
     val liveClock by vm.liveClockText.collectAsStateWithLifecycle()
     val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
+    val isCitySmartOpen by vm.isCitySmartOpen.collectAsStateWithLifecycle()
     val products by vm.products.collectAsStateWithLifecycle()
     val inventory by vm.inventory.collectAsStateWithLifecycle()
     val customers by vm.customers.collectAsStateWithLifecycle()
@@ -202,7 +208,12 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 onLogout = vm::logoutUser,
                 onOpenShift = { shiftType, operator, cashUsd, cashBs, rate, niche ->
                     vm.openShift(shiftType, operator, cashUsd, cashBs, rate, niche)
-                }
+                },
+                onOpenCitySmartPilot = { vm.setCitySmartOpen(true) }
+            )
+        } else if (isCitySmartOpen) {
+            CitySmartScreen(
+                onExitCitySmart = { vm.setCitySmartOpen(false) }
             )
         } else {
             // Handle back navigation from secondary tabs back to POS
@@ -224,7 +235,8 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                         niche = currentNiche,
                         onOpenNicheSwitcher = { showNicheSwitcher = true },
                         onOpenRateEditor = { showRateEditor = true },
-                        onOpenCloseShift = { showCloseShiftDialog = true }
+                        onOpenCloseShift = { showCloseShiftDialog = true },
+                        onOpenCitySmart = { vm.setCitySmartOpen(true) }
                     )
                 },
                 bottomBar = {
@@ -344,7 +356,8 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                                 importJsonLauncher.launch(arrayOf("application/json", "*/*"))
                             },
                             onResetDemo = vm::resetDemoData,
-                            onWipeAll = vm::wipeAllData
+                            onWipeAll = vm::wipeAllData,
+                            onOpenCitySmart = { vm.setCitySmartOpen(true) }
                         )
                     }
                 }

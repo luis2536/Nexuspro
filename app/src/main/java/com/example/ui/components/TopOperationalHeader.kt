@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CurrencyExchange
@@ -86,7 +87,8 @@ fun TopOperationalHeader(
     niche: BusinessNiche,
     onOpenNicheSwitcher: () -> Unit,
     onOpenRateEditor: () -> Unit,
-    onOpenCloseShift: () -> Unit
+    onOpenCloseShift: () -> Unit,
+    onOpenCitySmart: () -> Unit = {}
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "db_pulse")
     val pulseColor by infiniteTransition.animateColor(
@@ -306,6 +308,31 @@ fun TopOperationalHeader(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = niche.accentColor
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(com.example.ui.theme.AccentCyan.copy(alpha = 0.16f))
+                        .border(1.dp, com.example.ui.theme.AccentCyan.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .clickable { onOpenCitySmart() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("open_city_smart_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountBalance,
+                        contentDescription = "Abrir módulo City Smart Alcaldías",
+                        tint = com.example.ui.theme.AccentCyan,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "City Smart",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = com.example.ui.theme.AccentCyan
                     )
                 }
             }

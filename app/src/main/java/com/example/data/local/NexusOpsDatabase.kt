@@ -15,9 +15,14 @@ import androidx.room.RoomDatabase
         CustomerEntity::class,
         TransactionEntity::class,
         SupplyPurchaseEntity::class,
-        OperationOrderEntity::class
+        OperationOrderEntity::class,
+        MunicipalSectorEntity::class,
+        MunicipalWorkerEntity::class,
+        MunicipalTaskEntity::class,
+        MunicipalPayrollEntity::class,
+        MunicipalWarehouseEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NexusOpsDatabase : RoomDatabase() {
@@ -30,6 +35,11 @@ abstract class NexusOpsDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun supplyPurchaseDao(): SupplyPurchaseDao
     abstract fun operationOrderDao(): OperationOrderDao
+    abstract fun municipalSectorDao(): MunicipalSectorDao
+    abstract fun municipalWorkerDao(): MunicipalWorkerDao
+    abstract fun municipalTaskDao(): MunicipalTaskDao
+    abstract fun municipalPayrollDao(): MunicipalPayrollDao
+    abstract fun municipalWarehouseDao(): MunicipalWarehouseDao
 
     companion object {
         @Volatile

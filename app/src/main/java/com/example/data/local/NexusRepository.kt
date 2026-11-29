@@ -34,6 +34,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
     private val transactionDao = db.transactionDao()
     private val supplyPurchaseDao = db.supplyPurchaseDao()
     private val operationOrderDao = db.operationOrderDao()
+    private val municipalSectorDao = db.municipalSectorDao()
+    private val municipalWorkerDao = db.municipalWorkerDao()
+    private val municipalTaskDao = db.municipalTaskDao()
+    private val municipalPayrollDao = db.municipalPayrollDao()
+    private val municipalWarehouseDao = db.municipalWarehouseDao()
 
     val configFlow: Flow<AppConfigEntity?> = configDao.observeConfig()
     val usersFlow: Flow<List<UserAccountEntity>> = userDao.observeAll()
@@ -42,6 +47,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
     val customersFlow: Flow<List<CustomerEntity>> = customerDao.observeAll()
     val allTransactionsFlow: Flow<List<TransactionEntity>> = transactionDao.observeAll()
     val allOperationsFlow: Flow<List<OperationOrderEntity>> = operationOrderDao.observeAll()
+    val municipalSectorsFlow: Flow<List<MunicipalSectorEntity>> = municipalSectorDao.observeAll()
+    val municipalWorkersFlow: Flow<List<MunicipalWorkerEntity>> = municipalWorkerDao.observeAll()
+    val municipalTasksFlow: Flow<List<MunicipalTaskEntity>> = municipalTaskDao.observeAll()
+    val municipalPayrollFlow: Flow<List<MunicipalPayrollEntity>> = municipalPayrollDao.observeAll()
+    val municipalWarehouseFlow: Flow<List<MunicipalWarehouseEntity>> = municipalWarehouseDao.observeAll()
 
     fun observeInventoryByNiche(nicheCode: String): Flow<List<InventoryItemEntity>> =
         inventoryDao.observeByNiche(nicheCode)
@@ -62,8 +72,13 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         val existingConfig = configDao.getConfig()
         if (existingConfig == null) {
             seedAllDemoData()
-        } else if (userDao.getAllOnce().isEmpty()) {
-            userDao.insertAll(DemoDataSeeder.seedUsers())
+        } else {
+            if (userDao.getAllOnce().isEmpty()) {
+                userDao.insertAll(DemoDataSeeder.seedUsers())
+            }
+            if (municipalSectorDao.getAllOnce().isEmpty()) {
+                seedMunicipalDemoData()
+            }
         }
     }
 
@@ -75,7 +90,22 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             productDao.insertAll(DemoDataSeeder.seedProducts())
             customerDao.insertAll(DemoDataSeeder.seedCustomers())
             operationOrderDao.insertAll(DemoDataSeeder.seedDemoOperations())
+            seedMunicipalDataInternal()
         }
+    }
+
+    private suspend fun seedMunicipalDemoData() {
+        db.withTransaction {
+            seedMunicipalDataInternal()
+        }
+    }
+
+    private suspend fun seedMunicipalDataInternal() {
+        municipalSectorDao.insertAll(CitySmartSeeder.seedSectors())
+        municipalWorkerDao.insertAll(CitySmartSeeder.seedWorkers())
+        municipalTaskDao.insertAll(CitySmartSeeder.seedTasks())
+        municipalPayrollDao.insertAll(CitySmartSeeder.seedPayroll())
+        municipalWarehouseDao.insertAll(CitySmartSeeder.seedWarehouse())
     }
 
     suspend fun registerUser(
@@ -187,12 +217,18 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             inventoryDao.clearAll()
             customerDao.clearAll()
             userDao.clearAll()
+            municipalSectorDao.clearAll()
+            municipalWorkerDao.clearAll()
+            municipalTaskDao.clearAll()
+            municipalPayrollDao.clearAll()
+            municipalWarehouseDao.clearAll()
             userDao.insertAll(DemoDataSeeder.seedUsers())
             configDao.upsertConfig(DemoDataSeeder.defaultConfig().copy(activeUserId = currentUserId))
             inventoryDao.insertAll(DemoDataSeeder.seedInventory())
             productDao.insertAll(DemoDataSeeder.seedProducts())
             customerDao.insertAll(DemoDataSeeder.seedCustomers())
             operationOrderDao.insertAll(DemoDataSeeder.seedDemoOperations())
+            seedMunicipalDataInternal()
         }
     }
 
@@ -206,6 +242,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             inventoryDao.clearAll()
             customerDao.clearAll()
             userDao.clearAll()
+            municipalSectorDao.clearAll()
+            municipalWorkerDao.clearAll()
+            municipalTaskDao.clearAll()
+            municipalPayrollDao.clearAll()
+            municipalWarehouseDao.clearAll()
             userDao.insertAll(DemoDataSeeder.seedUsers())
             configDao.upsertConfig(
                 DemoDataSeeder.defaultConfig().copy(activeUserId = null, nextTicketSeq = 1)
@@ -440,6 +481,28 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         operationOrderDao.upsert(order.copy(updatedAt = System.currentTimeMillis()))
     }
 
+    // --- City Smart Municipal Governance CRUD ---
+
+    suspend fun upsertMunicipalSector(sector: MunicipalSectorEntity) {
+        municipalSectorDao.upsert(sector)
+    }
+
+    suspend fun upsertMunicipalWorker(worker: MunicipalWorkerEntity) {
+        municipalWorkerDao.upsert(worker)
+    }
+
+    suspend fun upsertMunicipalTask(task: MunicipalTaskEntity) {
+        municipalTaskDao.upsert(task.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun recordMunicipalPayroll(record: MunicipalPayrollEntity) {
+        municipalPayrollDao.insert(record)
+    }
+
+    suspend fun upsertMunicipalWarehouseItem(item: MunicipalWarehouseEntity) {
+        municipalWarehouseDao.upsert(item.copy(updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun exportFullDatabaseJson(): String {
         val cfg = configDao.getConfig() ?: DemoDataSeeder.defaultConfig()
         val users = userDao.getAllOnce()
@@ -450,6 +513,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         val transactions = transactionDao.getAllOnce()
         val purchases = supplyPurchaseDao.getAllOnce()
         val ops = operationOrderDao.getAllOnce()
+        val sectors = municipalSectorDao.getAllOnce()
+        val workers = municipalWorkerDao.getAllOnce()
+        val tasks = municipalTaskDao.getAllOnce()
+        val payroll = municipalPayrollDao.getAllOnce()
+        val warehouse = municipalWarehouseDao.getAllOnce()
 
         val root = JSONObject()
         root.put("schema", "nexus_ops_pro_backup_v1")
@@ -614,6 +682,122 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             }
         })
 
+        root.put("municipalSectors", JSONArray().apply {
+            sectors.forEach { sec ->
+                put(JSONObject().apply {
+                    put("id", sec.id)
+                    put("zoneCode", sec.zoneCode)
+                    put("name", sec.name)
+                    put("lat", sec.lat)
+                    put("lng", sec.lng)
+                    put("supervisorName", sec.supervisorName)
+                    put("supervisorPhone", sec.supervisorPhone)
+                    put("personnelBreakdown", sec.personnelBreakdown)
+                    put("residenceAreasSummary", sec.residenceAreasSummary)
+                    put("totalWorkers", sec.totalWorkers)
+                    put("activeWorkersNow", sec.activeWorkersNow)
+                    put("wasteSchedule", sec.wasteSchedule)
+                    put("wasteStatus", sec.wasteStatus)
+                    put("wasteProgressPct", sec.wasteProgressPct)
+                    put("householdsCensused", sec.householdsCensused)
+                    put("housingUnitsImproved", sec.housingUnitsImproved)
+                    put("activeWorksCount", sec.activeWorksCount)
+                    put("openFaultsCount", sec.openFaultsCount)
+                    put("latestReportTitle", sec.latestReportTitle)
+                    put("latestReportBody", sec.latestReportBody)
+                    put("latestReportBy", sec.latestReportBy)
+                    put("latestReportUpdatedAt", sec.latestReportUpdatedAt)
+                })
+            }
+        })
+
+        root.put("municipalWorkers", JSONArray().apply {
+            workers.forEach { w ->
+                put(JSONObject().apply {
+                    put("id", w.id)
+                    put("fullName", w.fullName)
+                    put("cedula", w.cedula)
+                    put("phone", w.phone)
+                    put("roleType", w.roleType)
+                    put("sectorId", w.sectorId)
+                    put("sectorName", w.sectorName)
+                    put("residenceAddress", w.residenceAddress)
+                    put("workStatus", w.workStatus)
+                    put("hoursWorkedPeriod", w.hoursWorkedPeriod)
+                    put("hourlyRateUsd", w.hourlyRateUsd)
+                    put("lat", w.lat)
+                    put("lng", w.lng)
+                    put("lastCheckInAt", w.lastCheckInAt)
+                    put("lastNote", w.lastNote)
+                })
+            }
+        })
+
+        root.put("municipalTasks", JSONArray().apply {
+            tasks.forEach { t ->
+                put(JSONObject().apply {
+                    put("id", t.id)
+                    put("category", t.category)
+                    put("sectorId", t.sectorId)
+                    put("sectorName", t.sectorName)
+                    put("title", t.title)
+                    put("description", t.description)
+                    put("assignedSupervisor", t.assignedSupervisor)
+                    put("assignedCrew", t.assignedCrew)
+                    put("priority", t.priority)
+                    put("status", t.status)
+                    put("progressPct", t.progressPct)
+                    put("hoursLogged", t.hoursLogged)
+                    put("budgetUsd", t.budgetUsd)
+                    put("householdsAffected", t.householdsAffected)
+                    put("lat", t.lat)
+                    put("lng", t.lng)
+                    put("photoUri", t.photoUri)
+                    put("createdAt", t.createdAt)
+                    put("updatedAt", t.updatedAt)
+                })
+            }
+        })
+
+        root.put("municipalPayroll", JSONArray().apply {
+            payroll.forEach { p ->
+                put(JSONObject().apply {
+                    put("id", p.id)
+                    put("workerId", p.workerId)
+                    put("workerName", p.workerName)
+                    put("roleType", p.roleType)
+                    put("sectorName", p.sectorName)
+                    put("periodLabel", p.periodLabel)
+                    put("hoursPaid", p.hoursPaid)
+                    put("amountUsd", p.amountUsd)
+                    put("amountBs", p.amountBs)
+                    put("exchangeRate", p.exchangeRate)
+                    put("paymentMethod", p.paymentMethod)
+                    put("referenceCode", p.referenceCode)
+                    put("paidAt", p.paidAt)
+                })
+            }
+        })
+
+        root.put("municipalWarehouse", JSONArray().apply {
+            warehouse.forEach { wh ->
+                put(JSONObject().apply {
+                    put("id", wh.id)
+                    put("sku", wh.sku)
+                    put("name", wh.name)
+                    put("category", wh.category)
+                    put("unit", wh.unit)
+                    put("quantity", wh.quantity)
+                    put("minThreshold", wh.minThreshold)
+                    put("unitValueUsd", wh.unitValueUsd)
+                    put("warehouseZone", wh.warehouseZone)
+                    put("photoUri", wh.photoUri)
+                    put("lastAuditNote", wh.lastAuditNote)
+                    put("updatedAt", wh.updatedAt)
+                })
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -633,6 +817,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             inventoryDao.clearAll()
             customerDao.clearAll()
             userDao.clearAll()
+            municipalSectorDao.clearAll()
+            municipalWorkerDao.clearAll()
+            municipalTaskDao.clearAll()
+            municipalPayrollDao.clearAll()
+            municipalWarehouseDao.clearAll()
 
             root.optJSONObject("config")?.let { c ->
                 configDao.upsertConfig(
@@ -844,6 +1033,152 @@ class NexusRepository(private val db: NexusOpsDatabase) {
                     )
                 }
                 operationOrderDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalSectors")?.let { arr ->
+                val list = mutableListOf<MunicipalSectorEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalSectorEntity(
+                            id = o.getString("id"),
+                            zoneCode = o.getString("zoneCode"),
+                            name = o.getString("name"),
+                            lat = o.getDouble("lat"),
+                            lng = o.getDouble("lng"),
+                            supervisorName = o.getString("supervisorName"),
+                            supervisorPhone = o.optString("supervisorPhone", ""),
+                            personnelBreakdown = o.optString("personnelBreakdown", ""),
+                            residenceAreasSummary = o.optString("residenceAreasSummary", ""),
+                            totalWorkers = o.optInt("totalWorkers", 0),
+                            activeWorkersNow = o.optInt("activeWorkersNow", 0),
+                            wasteSchedule = o.optString("wasteSchedule", ""),
+                            wasteStatus = o.optString("wasteStatus", "PENDIENTE"),
+                            wasteProgressPct = o.optInt("wasteProgressPct", 0),
+                            householdsCensused = o.optInt("householdsCensused", 0),
+                            housingUnitsImproved = o.optInt("housingUnitsImproved", 0),
+                            activeWorksCount = o.optInt("activeWorksCount", 0),
+                            openFaultsCount = o.optInt("openFaultsCount", 0),
+                            latestReportTitle = o.optString("latestReportTitle", ""),
+                            latestReportBody = o.optString("latestReportBody", ""),
+                            latestReportBy = o.optString("latestReportBy", ""),
+                            latestReportUpdatedAt = o.optLong("latestReportUpdatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalSectorDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalWorkers")?.let { arr ->
+                val list = mutableListOf<MunicipalWorkerEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalWorkerEntity(
+                            id = o.getString("id"),
+                            fullName = o.getString("fullName"),
+                            cedula = o.optString("cedula", ""),
+                            phone = o.optString("phone", ""),
+                            roleType = o.getString("roleType"),
+                            sectorId = o.getString("sectorId"),
+                            sectorName = o.getString("sectorName"),
+                            residenceAddress = o.optString("residenceAddress", ""),
+                            workStatus = o.optString("workStatus", "EN_CAMPO"),
+                            hoursWorkedPeriod = o.optDouble("hoursWorkedPeriod", 0.0),
+                            hourlyRateUsd = o.optDouble("hourlyRateUsd", 3.0),
+                            lat = o.getDouble("lat"),
+                            lng = o.getDouble("lng"),
+                            lastCheckInAt = o.optLong("lastCheckInAt", System.currentTimeMillis()),
+                            lastNote = o.optString("lastNote", "")
+                        )
+                    )
+                }
+                municipalWorkerDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalTasks")?.let { arr ->
+                val list = mutableListOf<MunicipalTaskEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalTaskEntity(
+                            id = o.getString("id"),
+                            category = o.getString("category"),
+                            sectorId = o.getString("sectorId"),
+                            sectorName = o.getString("sectorName"),
+                            title = o.getString("title"),
+                            description = o.optString("description", ""),
+                            assignedSupervisor = o.optString("assignedSupervisor", ""),
+                            assignedCrew = o.optString("assignedCrew", ""),
+                            priority = o.optString("priority", "MEDIA"),
+                            status = o.optString("status", "REPORTADO"),
+                            progressPct = o.optInt("progressPct", 0),
+                            hoursLogged = o.optDouble("hoursLogged", 0.0),
+                            budgetUsd = o.optDouble("budgetUsd", 0.0),
+                            householdsAffected = o.optInt("householdsAffected", 0),
+                            lat = o.getDouble("lat"),
+                            lng = o.getDouble("lng"),
+                            photoUri = o.optString("photoUri", ""),
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalTaskDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalPayroll")?.let { arr ->
+                val list = mutableListOf<MunicipalPayrollEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalPayrollEntity(
+                            id = o.getString("id"),
+                            workerId = o.getString("workerId"),
+                            workerName = o.getString("workerName"),
+                            roleType = o.optString("roleType", ""),
+                            sectorName = o.optString("sectorName", ""),
+                            periodLabel = o.optString("periodLabel", "Quincena"),
+                            hoursPaid = o.optDouble("hoursPaid", 0.0),
+                            amountUsd = o.optDouble("amountUsd", 0.0),
+                            amountBs = o.optDouble("amountBs", 0.0),
+                            exchangeRate = o.optDouble("exchangeRate", 45.5),
+                            paymentMethod = o.optString("paymentMethod", "Pago Móvil"),
+                            referenceCode = o.optString("referenceCode", ""),
+                            paidAt = o.optLong("paidAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalPayrollDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalWarehouse")?.let { arr ->
+                val list = mutableListOf<MunicipalWarehouseEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalWarehouseEntity(
+                            id = o.getString("id"),
+                            sku = o.getString("sku"),
+                            name = o.getString("name"),
+                            category = o.getString("category"),
+                            unit = o.getString("unit"),
+                            quantity = o.optDouble("quantity", 0.0),
+                            minThreshold = o.optDouble("minThreshold", 0.0),
+                            unitValueUsd = o.optDouble("unitValueUsd", 0.0),
+                            warehouseZone = o.optString("warehouseZone", ""),
+                            photoUri = o.optString("photoUri", ""),
+                            lastAuditNote = o.optString("lastAuditNote", ""),
+                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalWarehouseDao.insertAll(list)
                 importedCount += list.size
             }
         }

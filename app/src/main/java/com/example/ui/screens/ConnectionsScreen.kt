@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
@@ -96,7 +97,8 @@ fun ConnectionsScreen(
     onExportJsonBackup: () -> Unit,
     onImportJsonBackup: () -> Unit,
     onResetDemo: () -> Unit,
-    onWipeAll: () -> Unit
+    onWipeAll: () -> Unit,
+    onOpenCitySmart: () -> Unit = {}
 ) {
     val accent = currentNiche.accentColor
 
@@ -161,6 +163,56 @@ fun ConnectionsScreen(
                             Text("Salir", color = StatusDanger, fontSize = 12.sp)
                         }
                     }
+                }
+            }
+        }
+
+        // 0B. City Smart Municipal Governance Suite Card
+        item {
+            Surface(
+                color = com.example.ui.theme.AccentCyan.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, com.example.ui.theme.AccentCyan.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenCitySmart() }
+                    .testTag("connections_city_smart_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalance,
+                            contentDescription = "City Smart Alcaldías",
+                            tint = com.example.ui.theme.AccentCyan,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "CITY SMART • ALCALDÍAS DIGITALES",
+                                fontWeight = FontWeight.Bold,
+                                color = com.example.ui.theme.AccentCyan,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = "Mapa por sectores, personal/nómina, aseo, obras, censo, almacén y Agentes IA",
+                                fontSize = 11.sp,
+                                color = NexusTextSecondary
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Abrir →",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = com.example.ui.theme.AccentCyan
+                    )
                 }
             }
         }

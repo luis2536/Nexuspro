@@ -139,3 +139,104 @@ data class OperationOrderEntity(
     val createdAt: Long,
     val updatedAt: Long
 )
+
+@Entity(tableName = "municipal_sectors")
+data class MunicipalSectorEntity(
+    @PrimaryKey val id: String,
+    val zoneCode: String,
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val supervisorName: String,
+    val supervisorPhone: String,
+    val personnelBreakdown: String,
+    val residenceAreasSummary: String,
+    val totalWorkers: Int,
+    val activeWorkersNow: Int,
+    val wasteSchedule: String,
+    val wasteStatus: String,
+    val wasteProgressPct: Int,
+    val householdsCensused: Int,
+    val housingUnitsImproved: Int,
+    val activeWorksCount: Int,
+    val openFaultsCount: Int,
+    val latestReportTitle: String,
+    val latestReportBody: String,
+    val latestReportBy: String,
+    val latestReportUpdatedAt: Long
+)
+
+@Entity(tableName = "municipal_workers")
+data class MunicipalWorkerEntity(
+    @PrimaryKey val id: String,
+    val fullName: String,
+    val cedula: String,
+    val phone: String,
+    val roleType: String,
+    val sectorId: String,
+    val sectorName: String,
+    val residenceAddress: String,
+    val workStatus: String,
+    val hoursWorkedPeriod: Double,
+    val hourlyRateUsd: Double,
+    val lat: Double,
+    val lng: Double,
+    val lastCheckInAt: Long,
+    val lastNote: String
+)
+
+@Entity(tableName = "municipal_tasks")
+data class MunicipalTaskEntity(
+    @PrimaryKey val id: String,
+    val category: String,
+    val sectorId: String,
+    val sectorName: String,
+    val title: String,
+    val description: String,
+    val assignedSupervisor: String,
+    val assignedCrew: String,
+    val priority: String,
+    val status: String,
+    val progressPct: Int,
+    val hoursLogged: Double,
+    val budgetUsd: Double,
+    val householdsAffected: Int,
+    val lat: Double,
+    val lng: Double,
+    val photoUri: String = "",
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "municipal_payroll")
+data class MunicipalPayrollEntity(
+    @PrimaryKey val id: String,
+    val workerId: String,
+    val workerName: String,
+    val roleType: String,
+    val sectorName: String,
+    val periodLabel: String,
+    val hoursPaid: Double,
+    val amountUsd: Double,
+    val amountBs: Double,
+    val exchangeRate: Double,
+    val paymentMethod: String,
+    val referenceCode: String,
+    val paidAt: Long
+)
+
+@Entity(tableName = "municipal_warehouse")
+data class MunicipalWarehouseEntity(
+    @PrimaryKey val id: String,
+    val sku: String,
+    val name: String,
+    val category: String,
+    val unit: String,
+    val quantity: Double,
+    val minThreshold: Double,
+    val unitValueUsd: Double,
+    val warehouseZone: String,
+    val photoUri: String = "",
+    val lastAuditNote: String = "",
+    val updatedAt: Long
+)

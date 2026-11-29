@@ -195,3 +195,93 @@ interface OperationOrderDao {
     @Query("DELETE FROM operation_orders")
     suspend fun clearAll()
 }
+
+@Dao
+interface MunicipalSectorDao {
+    @Query("SELECT * FROM municipal_sectors ORDER BY zoneCode ASC")
+    fun observeAll(): Flow<List<MunicipalSectorEntity>>
+
+    @Query("SELECT * FROM municipal_sectors ORDER BY zoneCode ASC")
+    suspend fun getAllOnce(): List<MunicipalSectorEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(sector: MunicipalSectorEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(sectors: List<MunicipalSectorEntity>)
+
+    @Query("DELETE FROM municipal_sectors")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalWorkerDao {
+    @Query("SELECT * FROM municipal_workers ORDER BY sectorName ASC, fullName ASC")
+    fun observeAll(): Flow<List<MunicipalWorkerEntity>>
+
+    @Query("SELECT * FROM municipal_workers ORDER BY sectorName ASC, fullName ASC")
+    suspend fun getAllOnce(): List<MunicipalWorkerEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(worker: MunicipalWorkerEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(workers: List<MunicipalWorkerEntity>)
+
+    @Query("DELETE FROM municipal_workers")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalTaskDao {
+    @Query("SELECT * FROM municipal_tasks ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<MunicipalTaskEntity>>
+
+    @Query("SELECT * FROM municipal_tasks ORDER BY updatedAt DESC")
+    suspend fun getAllOnce(): List<MunicipalTaskEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(task: MunicipalTaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(tasks: List<MunicipalTaskEntity>)
+
+    @Query("DELETE FROM municipal_tasks")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalPayrollDao {
+    @Query("SELECT * FROM municipal_payroll ORDER BY paidAt DESC")
+    fun observeAll(): Flow<List<MunicipalPayrollEntity>>
+
+    @Query("SELECT * FROM municipal_payroll ORDER BY paidAt DESC")
+    suspend fun getAllOnce(): List<MunicipalPayrollEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(record: MunicipalPayrollEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(records: List<MunicipalPayrollEntity>)
+
+    @Query("DELETE FROM municipal_payroll")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalWarehouseDao {
+    @Query("SELECT * FROM municipal_warehouse ORDER BY category ASC, name ASC")
+    fun observeAll(): Flow<List<MunicipalWarehouseEntity>>
+
+    @Query("SELECT * FROM municipal_warehouse ORDER BY category ASC, name ASC")
+    suspend fun getAllOnce(): List<MunicipalWarehouseEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: MunicipalWarehouseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<MunicipalWarehouseEntity>)
+
+    @Query("DELETE FROM municipal_warehouse")
+    suspend fun clearAll()
+}

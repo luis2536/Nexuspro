@@ -185,4 +185,65 @@ class ExampleRobolectricTest {
         val uri = com.example.util.GeoTrackingUtils.buildGoogleMapsDirectionsUri(10.4961, -66.8510, "Altamira")
         assertEquals("geo", uri.scheme)
     }
+
+    @Test
+    fun `city smart municipal sectors workers payroll and json roundtrip work`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, NexusOpsDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = NexusRepository(db)
+        repo.ensureSeeded()
+
+        val sectors = repo.municipalSectorsFlow.first()
+        val workers = repo.municipalWorkersFlow.first()
+        val tasks = repo.municipalTasksFlow.first()
+        val warehouse = repo.municipalWarehouseFlow.first()
+
+        assertTrue(sectors.size >= 5)
+        assertTrue(workers.size >= 7)
+        assertTrue(tasks.size >= 6)
+        assertTrue(warehouse.size >= 5)
+
+        val sector = sectors.first()
+        repo.upsertMunicipalSector(
+            sector.copy(
+                latestReportTitle = "Operativo Nocturno Verificado",
+                wasteProgressPct = 95
+            )
+        )
+        val updatedSector = repo.municipalSectorsFlow.first().first { it.id == sector.id }
+        assertEquals("Operativo Nocturno Verificado", updatedSector.latestReportTitle)
+        assertEquals(95, updatedSector.wasteProgressPct)
+
+        val worker = workers.first()
+        val expectedUsd = worker.hoursWorkedPeriod * worker.hourlyRateUsd
+        repo.recordMunicipalPayroll(
+            com.example.data.local.MunicipalPayrollEntity(
+                id = "pay_test_1",
+                workerId = worker.id,
+                workerName = worker.fullName,
+                roleType = worker.roleType,
+                sectorName = worker.sectorName,
+                periodLabel = "Test Quincena",
+                hoursPaid = worker.hoursWorkedPeriod,
+                amountUsd = expectedUsd,
+                amountBs = expectedUsd * 45.5,
+                exchangeRate = 45.5,
+                paymentMethod = "Pago Móvil",
+                referenceCode = "PM-999001",
+                paidAt = System.currentTimeMillis()
+            )
+        )
+        val payrollList = repo.municipalPayrollFlow.first()
+        assertTrue(payrollList.any { it.referenceCode == "PM-999001" })
+
+        val backupJson = repo.exportFullDatabaseJson()
+        assertTrue(backupJson.contains("municipalSectors"))
+        assertTrue(backupJson.contains("Operativo Nocturno Verificado"))
+        val restored = repo.importFullDatabaseJson(backupJson)
+        assertTrue(restored >= 20)
+
+        db.close()
+    }
 }

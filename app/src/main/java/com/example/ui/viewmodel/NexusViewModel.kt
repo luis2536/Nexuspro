@@ -70,6 +70,9 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedTab = MutableStateFlow(AppTab.POS)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
 
+    private val _isCitySmartOpen = MutableStateFlow(false)
+    val isCitySmartOpen: StateFlow<Boolean> = _isCitySmartOpen.asStateFlow()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -241,9 +244,14 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     fun logoutUser() {
         viewModelScope.launch {
             repository.logoutUser()
+            _isCitySmartOpen.value = false
             _cartItems.value = emptyList()
             _snackbarEvents.tryEmit("Sesión cerrada • Vuelve a autenticarte")
         }
+    }
+
+    fun setCitySmartOpen(open: Boolean) {
+        _isCitySmartOpen.value = open
     }
 
     fun selectTab(tab: AppTab) {
