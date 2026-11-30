@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.MunicipalPayrollEntity
 import com.example.data.local.MunicipalSectorEntity
 import com.example.data.local.MunicipalWorkerEntity
+import com.example.data.model.VenezuelaBanksData
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
@@ -415,6 +415,7 @@ fun CitySmartStaffPayrollTab(
         val amountUsd = worker.hoursWorkedPeriod * worker.hourlyRateUsd
         val amountBs = amountUsd * exchangeRateBs
         var method by remember { mutableStateOf("Pago Móvil") }
+        var selectedBank by remember { mutableStateOf(VenezuelaBanksData.BANKS.first()) }
         var refCode by remember { mutableStateOf("PM-${System.currentTimeMillis().toString().takeLast(6)}") }
 
         AlertDialog(
@@ -443,6 +444,22 @@ fun CitySmartStaffPayrollTab(
                             )
                         }
                     }
+                    if (method == "Pago Móvil" || method == "Transferencia") {
+                        Text("Banco Emisor Nacional (SUDEBAN)", fontSize = 11.sp, color = NexusTextSecondary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(VenezuelaBanksData.BANKS, key = { it.code }) { bank ->
+                                FilterChip(
+                                    selected = selectedBank.code == bank.code,
+                                    onClick = { selectedBank = bank },
+                                    label = { Text(bank.displayLabel, fontSize = 10.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = AccentEmerald.copy(alpha = 0.22f),
+                                        selectedLabelColor = AccentEmerald
+                                    )
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = refCode,
                         onValueChange = { refCode = it },
@@ -455,7 +472,12 @@ fun CitySmartStaffPayrollTab(
             confirmButton = {
                 Button(
                     onClick = {
-                        onSettlePayroll(worker, method, refCode)
+                        val methodSummary = if (method == "Pago Móvil" || method == "Transferencia") {
+                            "$method (${selectedBank.code} ${selectedBank.shortName})"
+                        } else {
+                            method
+                        }
+                        onSettlePayroll(worker, methodSummary, refCode)
                         payrollTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald, contentColor = NexusBg)
@@ -515,6 +537,7 @@ fun CitySmartStaffPayrollTab(
             },
             confirmButton = {
                 Button(
+                    enabled = fullName.isNotBlank(),
                     onClick = {
                         onAddWorker(
                             fullName,

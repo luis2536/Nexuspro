@@ -78,7 +78,10 @@ object DemoDataSeeder {
     fun seedUsers(): List<UserAccountEntity> {
         val now = System.currentTimeMillis()
         val adminSalt = "9f4b8c1d7e2a6035c8d4e1f2a3b4c5d6"
+        val mayorSalt = "7c1d9e4f2a6b8053d1e7f9a2b4c6d8e0"
         val cashSalt = "3a7e1f9b5c2d8046e1f3a5b7c9d2e4f6"
+        val workerSalt = "5b2e8f1c9a4d7036f2a4b6c8d0e1f3a5"
+        val clientSalt = "8d3a7c5e1f9b2046a3b5c7d9e1f2a4b6"
         return listOf(
             UserAccountEntity(
                 id = "usr_demo_admin",
@@ -90,7 +93,19 @@ object DemoDataSeeder {
                 passwordHash = SecurityHash.hashPassword("1234", adminSalt),
                 salt = adminSalt,
                 createdAt = now - 86_400_000L,
-                lastLoginAt = now - 3_600_000L
+                lastLoginAt = now - 1_200_000L
+            ),
+            UserAccountEntity(
+                id = "usr_demo_mayor",
+                fullName = "Alc. Ricardo Urdaneta",
+                email = "alcalde@citysmart.gob.ve",
+                companyName = "Alcaldía Smart Chacao",
+                role = UserRole.MAYOR.label,
+                nicheCode = BusinessNiche.SERVICES.code,
+                passwordHash = SecurityHash.hashPassword("1234", mayorSalt),
+                salt = mayorSalt,
+                createdAt = now - 120_000_000L,
+                lastLoginAt = now - 2_400_000L
             ),
             UserAccountEntity(
                 id = "usr_demo_cashier",
@@ -102,6 +117,30 @@ object DemoDataSeeder {
                 passwordHash = SecurityHash.hashPassword("1234", cashSalt),
                 salt = cashSalt,
                 createdAt = now - 172_800_000L,
+                lastLoginAt = now - 3_600_000L
+            ),
+            UserAccountEntity(
+                id = "usr_demo_worker",
+                fullName = "José Gregorio Morales",
+                email = "campo@nexusops.pro",
+                companyName = "Brigada Operativa",
+                role = UserRole.WORKER.label,
+                nicheCode = BusinessNiche.SERVICES.code,
+                passwordHash = SecurityHash.hashPassword("1234", workerSalt),
+                salt = workerSalt,
+                createdAt = now - 190_000_000L,
+                lastLoginAt = now - 5_400_000L
+            ),
+            UserAccountEntity(
+                id = "usr_demo_client",
+                fullName = "María Fernanda Rojas",
+                email = "cliente@nexusops.pro",
+                companyName = "Portal Cliente VIP",
+                role = UserRole.CLIENT.label,
+                nicheCode = BusinessNiche.RESTAURANT.code,
+                passwordHash = SecurityHash.hashPassword("1234", clientSalt),
+                salt = clientSalt,
+                createdAt = now - 210_000_000L,
                 lastLoginAt = now - 7_200_000L
             )
         )
@@ -160,7 +199,8 @@ object DemoDataSeeder {
                 RecipeIngredient("inv_rest_salsa", "Salsa Especial Nexus", 30.0, "ML")
             )),
             requiresOperationsPipeline = true,
-            isServiceOrder = false
+            isServiceOrder = false,
+            promoBadge = "TOP VENTAS"
         ),
         ProductEntity(
             id = "prod_r2",
@@ -240,7 +280,8 @@ object DemoDataSeeder {
                 RecipeIngredient("inv_wat_sello", "Sello Térmico Seguridad", 1.0, "UNIDAD")
             )),
             requiresOperationsPipeline = true,
-            isServiceOrder = false
+            isServiceOrder = false,
+            promoBadge = "2x1 RECARGA"
         ),
         ProductEntity(
             id = "prod_w2",
@@ -547,6 +588,60 @@ object DemoDataSeeder {
                 addressLabel = "Sede Principal Bahía #2",
                 createdAt = now - 600_000L,
                 updatedAt = now - 120_000L
+            )
+        )
+    }
+
+    fun seedSocialCampaigns(): List<SocialCampaignEntity> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            SocialCampaignEntity(
+                id = "cmp_rest_1",
+                nicheCode = BusinessNiche.RESTAURANT.code,
+                title = "Combo Doble Smash + Papas",
+                message = "¡Hoy en Street Food Pro! Pide tu Doble Smash Burger con queso fundido y delivery express pagando con Pago Móvil Banesco / BDV.",
+                discountBadge = "15% OFF",
+                targetNetwork = "Instagram & WhatsApp",
+                linkedProductId = "prod_r1",
+                isActive = true,
+                sharesCount = 24,
+                createdAt = now - 7_200_000L
+            ),
+            SocialCampaignEntity(
+                id = "cmp_wat_1",
+                nicheCode = BusinessNiche.WATER_PLANT.code,
+                title = "Plan Hidratación Hogar x5 Botellones",
+                message = "Recarga 5 botellones de 20L AguaPura Ozono con sello térmico de seguridad y recibe entrega priorizada en tu sector.",
+                discountBadge = "ENVÍO GRATIS",
+                targetNetwork = "TikTok & WhatsApp",
+                linkedProductId = "prod_w1",
+                isActive = true,
+                sharesCount = 19,
+                createdAt = now - 14_400_000L
+            ),
+            SocialCampaignEntity(
+                id = "cmp_ret_1",
+                nicheCode = BusinessNiche.RETAIL.code,
+                title = "Ferretería Pro • Kit Taladro + Cableado",
+                message = "Equipa tu proyecto con herramientas certificadas y despacho directo. Aceptamos Pago Móvil nacional, Zelle y Efectivo.",
+                discountBadge = "NUEVO STOCK",
+                targetNetwork = "Facebook & Telegram",
+                linkedProductId = "prod_f1",
+                isActive = true,
+                sharesCount = 11,
+                createdAt = now - 21_600_000L
+            ),
+            SocialCampaignEntity(
+                id = "cmp_srv_1",
+                nicheCode = BusinessNiche.SERVICES.code,
+                title = "Full Detailing + Cera Cerámica",
+                message = "Reserva tu turno en línea sin colas desde el Portal Cliente Nexus y acumula sellos para tu lavado gratis.",
+                discountBadge = "VIP 10/10",
+                targetNetwork = "Instagram & TikTok",
+                linkedProductId = "prod_s1",
+                isActive = true,
+                sharesCount = 15,
+                createdAt = now - 28_800_000L
             )
         )
     }

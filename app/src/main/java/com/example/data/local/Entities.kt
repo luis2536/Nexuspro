@@ -15,7 +15,21 @@ data class AppConfigEntity(
     val webhookUrl: String,
     val clientReceiptTemplate: String,
     val shiftCloseTemplate: String,
-    val nextTicketSeq: Int = 101
+    val nextTicketSeq: Int = 101,
+    val isProLicensed: Boolean = false,
+    val licenseCode: String = "",
+    val merchantBankCode: String = "0134",
+    val merchantBankName: String = "Banesco",
+    val merchantPagoMovilPhone: String = "04125550199",
+    val merchantDocumentId: String = "J-50123456-7",
+    val whatsappHandle: String = "584125550199",
+    val instagramHandle: String = "@nexusops.pro",
+    val tiktokHandle: String = "@nexusops.pro",
+    val facebookPage: String = "NexusOpsProVE",
+    val telegramChannel: String = "@nexusops_ve",
+    val activeGovLevel: String = "ALCALDE",
+    val activeStateId: String = "miranda",
+    val activeMunicipalityId: String = "chacao"
 )
 
 @Entity(tableName = "user_accounts")
@@ -69,7 +83,23 @@ data class ProductEntity(
     val unitLabel: String,
     val recipeJson: String,
     val requiresOperationsPipeline: Boolean,
-    val isServiceOrder: Boolean
+    val isServiceOrder: Boolean,
+    val thumbnailUri: String = "",
+    val promoBadge: String = ""
+)
+
+@Entity(tableName = "social_campaigns")
+data class SocialCampaignEntity(
+    @PrimaryKey val id: String,
+    val nicheCode: String,
+    val title: String,
+    val message: String,
+    val discountBadge: String,
+    val targetNetwork: String,
+    val linkedProductId: String = "",
+    val isActive: Boolean = true,
+    val sharesCount: Int = 0,
+    val createdAt: Long
 )
 
 @Entity(tableName = "customers")
@@ -239,4 +269,64 @@ data class MunicipalWarehouseEntity(
     val photoUri: String = "",
     val lastAuditNote: String = "",
     val updatedAt: Long
+)
+
+@Entity(tableName = "municipal_departments")
+data class MunicipalDepartmentEntity(
+    @PrimaryKey val id: String,
+    val code: String,
+    val name: String,
+    val loppmBranch: String,
+    val legalBasis: String,
+    val headName: String,
+    val headTitle: String,
+    val staffCount: Int,
+    val allocatedBudgetUsd: Double,
+    val executedBudgetUsd: Double,
+    val kpiScorePct: Int,
+    val operationalStatus: String,
+    val maneuverProtocol: String,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "municipal_treasury")
+data class MunicipalTreasuryEntryEntity(
+    @PrimaryKey val id: String,
+    val entryType: String,
+    val taxCategory: String,
+    val departmentCode: String,
+    val sectorName: String,
+    val description: String,
+    val amountUsd: Double,
+    val amountBs: Double,
+    val exchangeRate: Double,
+    val status: String,
+    val legalRef: String,
+    val createdAt: Long
+)
+
+@Entity(tableName = "municipal_ordinances")
+data class MunicipalOrdinanceEntity(
+    @PrimaryKey val id: String,
+    val docType: String,
+    val codeNumber: String,
+    val title: String,
+    val issuingOrgan: String,
+    val sectorScope: String,
+    val status: String,
+    val summary: String,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "municipal_alerts")
+data class MunicipalAlertEntity(
+    @PrimaryKey val id: String,
+    val severity: String,
+    val category: String,
+    val sectorName: String,
+    val departmentName: String,
+    val title: String,
+    val message: String,
+    val isAcknowledged: Boolean = false,
+    val createdAt: Long
 )

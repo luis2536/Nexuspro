@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -27,14 +29,19 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Http
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,10 +67,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.ai.MunicipalAiUiState
 import com.example.data.local.AppConfigEntity
+import com.example.data.local.ProductEntity
+import com.example.data.local.SocialCampaignEntity
 import com.example.data.local.UserAccountEntity
 import com.example.data.model.BusinessNiche
+import com.example.data.model.UserRole
+import com.example.data.model.VenezuelaBanksData
 import com.example.data.model.WebhookLogEntry
+import com.example.ui.components.SocialHubSection
+import com.example.ui.theme.AccentAmber
+import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusBorder
@@ -98,7 +113,20 @@ fun ConnectionsScreen(
     onImportJsonBackup: () -> Unit,
     onResetDemo: () -> Unit,
     onWipeAll: () -> Unit,
-    onOpenCitySmart: () -> Unit = {}
+    onOpenCitySmart: () -> Unit = {},
+    activeRole: UserRole = UserRole.ADMIN,
+    socialCampaigns: List<SocialCampaignEntity> = emptyList(),
+    products: List<ProductEntity> = emptyList(),
+    socialAiState: MunicipalAiUiState = MunicipalAiUiState.Idle,
+    onSaveMerchantBanking: (bankCode: String, phone: String, documentId: String) -> Unit = { _, _, _ -> },
+    onSaveSocialHandles: (whatsapp: String, instagram: String, tiktok: String, facebook: String, telegram: String) -> Unit = { _, _, _, _, _ -> },
+    onUpsertSocialCampaign: (title: String, message: String, discountBadge: String, targetNetwork: String, linkedProductId: String) -> Unit = { _, _, _, _, _ -> },
+    onToggleSocialCampaign: (SocialCampaignEntity) -> Unit = {},
+    onDeleteSocialCampaign: (String) -> Unit = {},
+    onShareSocialCampaign: (SocialCampaignEntity) -> Unit = {},
+    onGenerateSocialAiCopy: (productName: String, offerDetails: String, network: String) -> Unit = { _, _, _ -> },
+    onClearSocialAiState: () -> Unit = {},
+    onRequireProLicense: (String) -> Unit = {}
 ) {
     val accent = currentNiche.accentColor
 
@@ -108,6 +136,10 @@ fun ConnectionsScreen(
     var webhookUrl by remember(config.webhookUrl) { mutableStateOf(config.webhookUrl) }
     var clientTemplate by remember(config.clientReceiptTemplate) { mutableStateOf(config.clientReceiptTemplate) }
     var shiftTemplate by remember(config.shiftCloseTemplate) { mutableStateOf(config.shiftCloseTemplate) }
+
+    var bankCode by remember(config.merchantBankCode) { mutableStateOf(config.merchantBankCode) }
+    var bankPhone by remember(config.merchantPagoMovilPhone) { mutableStateOf(config.merchantPagoMovilPhone) }
+    var bankDocId by remember(config.merchantDocumentId) { mutableStateOf(config.merchantDocumentId) }
 
     // Danger Zone Double-Confirmation State: 0 = idle, 1 = step1, 2 = step2
     var dangerAction by remember { mutableStateOf<String?>(null) } // "RESET" or "WIPE"
@@ -167,16 +199,15 @@ fun ConnectionsScreen(
             }
         }
 
-        // 0B. City Smart Municipal Governance Suite Card
+        // 0A. Licencia Nexus Ops Pro
         item {
             Surface(
-                color = com.example.ui.theme.AccentCyan.copy(alpha = 0.12f),
+                color = if (config.isProLicensed) StatusSuccess.copy(alpha = 0.12f) else AccentAmber.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, com.example.ui.theme.AccentCyan.copy(alpha = 0.65f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenCitySmart() }
-                    .testTag("connections_city_smart_card")
+                border = BorderStroke(
+                    1.dp,
+                    if (config.isProLicensed) StatusSuccess.copy(alpha = 0.55f) else AccentAmber.copy(alpha = 0.6f)
+                )
             ) {
                 Row(
                     modifier = Modifier
@@ -187,32 +218,92 @@ fun ConnectionsScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
-                            imageVector = Icons.Default.AccountBalance,
-                            contentDescription = "City Smart Alcaldías",
-                            tint = com.example.ui.theme.AccentCyan,
-                            modifier = Modifier.size(28.dp)
+                            imageVector = if (config.isProLicensed) Icons.Default.Verified else Icons.Default.WorkspacePremium,
+                            contentDescription = "Licencia Pro",
+                            tint = if (config.isProLicensed) StatusSuccess else AccentAmber,
+                            modifier = Modifier.size(26.dp)
                         )
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "CITY SMART • ALCALDÍAS DIGITALES",
+                                text = if (config.isProLicensed) "PRO ACTIVA • ${config.licenseCode}" else "Versión Base • Modo Demostración",
                                 fontWeight = FontWeight.Bold,
-                                color = com.example.ui.theme.AccentCyan,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                color = if (config.isProLicensed) StatusSuccess else AccentAmber
                             )
                             Text(
-                                text = "Mapa por sectores, personal/nómina, aseo, obras, censo, almacén y Agentes IA",
+                                text = if (config.isProLicensed) {
+                                    "Multi-Vista, City Smart Nacional, Agentes IA y Backup JSON activos"
+                                } else {
+                                    "Activa código Pro para Agentes IA, Gobernador/Presidente y JSON"
+                                },
                                 fontSize = 11.sp,
                                 color = NexusTextSecondary
                             )
                         }
                     }
-                    Text(
-                        text = "Abrir →",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = com.example.ui.theme.AccentCyan
-                    )
+                    if (!config.isProLicensed) {
+                        Button(
+                            onClick = { onRequireProLicense("Ecosistema Nexus Ops Pro") },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = NexusBg),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("activate_pro_license_button")
+                        ) {
+                            Text("Activar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 0B. City Smart Municipal Governance Suite Card (Only for Alcalde / Gobernador / Admin SaaS)
+        if (activeRole.canAccessCitySmartFull) {
+            item {
+                Surface(
+                    color = AccentCyan.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenCitySmart() }
+                        .testTag("connections_city_smart_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Default.AccountBalance,
+                                contentDescription = "City Smart Alcaldías",
+                                tint = AccentCyan,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "CITY SMART • ALCALDÍAS DIGITALES (LOPPM)",
+                                    fontWeight = FontWeight.Bold,
+                                    color = AccentCyan,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = "14 órganos/direcciones LOPPM, 24 Estados VE, mapas Google Maps, nómina y Agentes IA",
+                                    fontSize = 11.sp,
+                                    color = NexusTextSecondary
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Abrir →",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentCyan
+                        )
+                    }
                 }
             }
         }
@@ -247,6 +338,93 @@ fun ConnectionsScreen(
                     }
                 }
             }
+        }
+
+        // 1B. Banca Nacional & Pago Móvil Venezuela
+        item {
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, NexusBorder)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AccountBalance, null, tint = accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Banca Nacional & Pago Móvil Venezuela",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NexusTextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "Selecciona el banco receptor SUDEBAN mostrado en POS y Portal Cliente.",
+                        fontSize = 11.sp,
+                        color = NexusTextSecondary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(VenezuelaBanksData.BANKS, key = { it.code }) { bank ->
+                            FilterChip(
+                                selected = bank.code == bankCode,
+                                onClick = { bankCode = bank.code },
+                                label = { Text(bank.displayLabel, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = accent
+                                )
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = bankPhone,
+                            onValueChange = { bankPhone = it },
+                            label = { Text("Tel. Pago Móvil") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = bankDocId,
+                            onValueChange = { bankDocId = it },
+                            label = { Text("RIF / Cédula") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        onClick = { onSaveMerchantBanking(bankCode, bankPhone, bankDocId) },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = NexusBg),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("save_merchant_bank_button")
+                    ) {
+                        Icon(Icons.Default.Save, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Guardar Datos Pago Móvil", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // 1C. Social Media Hub & AI Copywriter
+        item {
+            SocialHubSection(
+                config = config,
+                campaigns = socialCampaigns,
+                products = products,
+                socialAiState = socialAiState,
+                accentColor = accent,
+                onSaveHandles = onSaveSocialHandles,
+                onCreateCampaign = onUpsertSocialCampaign,
+                onToggleCampaign = onToggleSocialCampaign,
+                onDeleteCampaign = onDeleteSocialCampaign,
+                onShareCampaign = onShareSocialCampaign,
+                onGenerateAiCopy = onGenerateSocialAiCopy,
+                onClearAiState = onClearSocialAiState,
+                onRequireProLicense = onRequireProLicense
+            )
         }
 
         // 2. WhatsApp Business Automation & Force Shift Close
@@ -398,7 +576,7 @@ fun ConnectionsScreen(
             }
         }
 
-        // 4. Local Database JSON Export / Import
+        // 4. Local Database JSON Export / Import (Pro gated + Admin/Mayor write guard)
         item {
             Surface(
                 color = NexusCard,
@@ -410,10 +588,20 @@ fun ConnectionsScreen(
                         Icon(Icons.Default.Backup, null, tint = accent)
                         Spacer(Modifier.width(6.dp))
                         Text("Base de Datos Local • Respaldo JSON", style = MaterialTheme.typography.titleSmall, color = NexusTextPrimary, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        if (!config.isProLicensed) {
+                            Icon(Icons.Default.Lock, "Requiere Pro", tint = AccentAmber, modifier = Modifier.size(16.dp))
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = onExportJsonBackup,
+                            onClick = {
+                                if (config.isProLicensed) {
+                                    onExportJsonBackup()
+                                } else {
+                                    onRequireProLicense("Exportar Respaldo JSON")
+                                }
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = NexusCardElevated, contentColor = NexusTextPrimary),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
@@ -422,63 +610,73 @@ fun ConnectionsScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Exportar JSON", fontSize = 12.sp)
                         }
-                        OutlinedButton(
-                            onClick = onImportJsonBackup,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.UploadFile, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Importar JSON", fontSize = 12.sp)
+                        if (activeRole.canManageDatabase) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (config.isProLicensed) {
+                                        onImportJsonBackup()
+                                    } else {
+                                        onRequireProLicense("Importar Respaldo JSON")
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.UploadFile, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Importar JSON", fontSize = 12.sp)
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 5. Danger Zone (Double Confirmation)
-        item {
-            Surface(
-                color = StatusDanger.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, StatusDanger.copy(alpha = 0.45f))
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Warning, null, tint = StatusDanger)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Zona de Peligro", style = MaterialTheme.typography.titleSmall, color = StatusDanger, fontWeight = FontWeight.Bold)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                dangerAction = "RESET"
-                                dangerStep = 1
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, StatusDanger),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("reset_demo_button")
-                        ) {
-                            Icon(Icons.Default.RestartAlt, null, tint = StatusDanger, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Resetear Demo", color = StatusDanger, fontSize = 12.sp)
+        // 5. Danger Zone (Double Confirmation, strictly hidden from Cashier/Worker/Client)
+        if (activeRole.canManageDatabase) {
+            item {
+                Surface(
+                    color = StatusDanger.copy(alpha = 0.08f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, StatusDanger.copy(alpha = 0.45f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, null, tint = StatusDanger)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Zona de Peligro", style = MaterialTheme.typography.titleSmall, color = StatusDanger, fontWeight = FontWeight.Bold)
                         }
-                        Button(
-                            onClick = {
-                                dangerAction = "WIPE"
-                                dangerStep = 1
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusDanger, contentColor = Color.White),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("wipe_all_button")
-                        ) {
-                            Icon(Icons.Default.DeleteForever, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Borrar Todo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    dangerAction = "RESET"
+                                    dangerStep = 1
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, StatusDanger),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("reset_demo_button")
+                            ) {
+                                Icon(Icons.Default.RestartAlt, null, tint = StatusDanger, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Resetear Demo", color = StatusDanger, fontSize = 12.sp)
+                            }
+                            Button(
+                                onClick = {
+                                    dangerAction = "WIPE"
+                                    dangerStep = 1
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = StatusDanger, contentColor = Color.White),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("wipe_all_button")
+                            ) {
+                                Icon(Icons.Default.DeleteForever, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Borrar Todo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

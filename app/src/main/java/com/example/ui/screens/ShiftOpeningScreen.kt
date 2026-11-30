@@ -75,7 +75,8 @@ fun ShiftOpeningScreen(
     liveClockText: String,
     onLogout: () -> Unit,
     onOpenShift: (ShiftType, String, Double, Double, Double, BusinessNiche) -> Unit,
-    onOpenCitySmartPilot: () -> Unit = {}
+    onOpenCitySmartPilot: () -> Unit = {},
+    showCitySmartButton: Boolean = true
 ) {
     var selectedNiche by remember(config.activeNicheCode) {
         mutableStateOf(BusinessNiche.fromCode(config.activeNicheCode))
@@ -386,37 +387,39 @@ fun ShiftOpeningScreen(
                 )
             }
 
-            androidx.compose.material3.OutlinedButton(
-                onClick = {
-                    val usd = initialCashUsd.replace(",", ".").toDoubleOrNull() ?: 0.0
-                    val bs = initialCashBs.replace(",", ".").toDoubleOrNull() ?: 0.0
-                    val rate = (exchangeRate.replace(",", ".").toDoubleOrNull() ?: config.exchangeRateBs)
-                        .coerceAtLeast(0.01)
-                    onOpenShift(
-                        selectedShiftType,
-                        operatorName.ifBlank { "Despacho Alcaldía" },
-                        usd,
-                        bs,
-                        rate,
-                        selectedNiche
+            if (showCitySmartButton) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        val usd = initialCashUsd.replace(",", ".").toDoubleOrNull() ?: 0.0
+                        val bs = initialCashBs.replace(",", ".").toDoubleOrNull() ?: 0.0
+                        val rate = (exchangeRate.replace(",", ".").toDoubleOrNull() ?: config.exchangeRateBs)
+                            .coerceAtLeast(0.01)
+                        onOpenShift(
+                            selectedShiftType,
+                            operatorName.ifBlank { "Despacho Alcaldía" },
+                            usd,
+                            bs,
+                            rate,
+                            selectedNiche
+                        )
+                        onOpenCitySmartPilot()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, com.example.ui.theme.AccentCyan.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("open_city_smart_pilot_button")
+                ) {
+                    Icon(Icons.Default.AccountBalance, null, tint = com.example.ui.theme.AccentCyan, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "ABRIR CITY SMART • ALCALDÍA LOPPM",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = com.example.ui.theme.AccentCyan
                     )
-                    onOpenCitySmartPilot()
-                },
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, com.example.ui.theme.AccentCyan.copy(alpha = 0.7f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("open_city_smart_pilot_button")
-            ) {
-                Icon(Icons.Default.AccountBalance, null, tint = com.example.ui.theme.AccentCyan, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "ENTRAR A CITY SMART (MODO ALCALDÍA)",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = com.example.ui.theme.AccentCyan
-                )
+                }
             }
         }
     }

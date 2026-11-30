@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -28,9 +32,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCartCheckout
 import androidx.compose.material.icons.filled.Stars
@@ -57,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +73,9 @@ import com.example.data.local.CustomerEntity
 import com.example.data.local.InventoryItemEntity
 import com.example.data.local.ProductEntity
 import com.example.data.model.CartItem
+import com.example.ui.components.ProductThumbnail
 import com.example.ui.theme.AccentAmber
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusBorder
@@ -95,10 +104,31 @@ fun PosScreen(
     onAddCustomer: (name: String, phone: String, email: String, notes: String) -> Unit,
     onAddToCart: (ProductEntity) -> Unit,
     onClearCart: () -> Unit,
-    onOpenCheckout: () -> Unit
+    onOpenCheckout: () -> Unit,
+    onUpdateProductThumbnail: (productId: String, uri: String) -> Unit = { _, _ -> },
+    canEditThumbnails: Boolean = true,
+    onOpenSocialHub: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var showCustomerDialog by remember { mutableStateOf(false) }
     var showNewCustomerDialog by remember { mutableStateOf(false) }
+    var photoTargetProductId by remember { mutableStateOf<String?>(null) }
+
+    val thumbnailPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val pid = photoTargetProductId
+        if (uri != null && pid != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onUpdateProductThumbnail(pid, uri.toString())
+        }
+        photoTargetProductId = null
+    }
 
     val inventoryMap by remember(inventory) {
         derivedStateOf { inventory.associateBy { it.id } }
@@ -242,11 +272,30 @@ fun PosScreen(
                 .testTag("pos_search_input")
         )
 
-        // Category Chips
+        // Category Chips + Social Promos Shortcut
         LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = onOpenSocialHub,
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Campaign,
+                            contentDescription = "Redes y Promos",
+                            tint = AccentViolet,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("Redes / Promos", fontSize = 12.sp, color = AccentViolet, fontWeight = FontWeight.Bold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = AccentViolet.copy(alpha = 0.14f)
+                    ),
+                    modifier = Modifier.testTag("pos_social_hub_chip")
+                )
+            }
             items(categories) { cat ->
                 val selected = cat == selectedCategory
                 FilterChip(
@@ -348,22 +397,62 @@ fun PosScreen(
                             }
                         }
 
-                        Text(
-                            text = product.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = NexusTextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.height(38.dp)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box {
+                                ProductThumbnail(
+                                    product = product,
+                                    accentColor = accentColor,
+                                    size = 52.dp
+                                )
+                                if (canEditThumbnails) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(NexusBg.copy(alpha = 0.88f))
+                                            .border(1.dp, accentColor, CircleShape)
+                                            .clickable {
+                                                photoTargetProductId = product.id
+                                                thumbnailPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
+                                            .testTag("edit_thumb_${product.sku}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PhotoCamera,
+                                            contentDescription = "Cambiar foto ${product.name}",
+                                            tint = accentColor,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                }
+                            }
 
-                        Text(
-                            text = "${product.category} • ${product.unitLabel}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NexusTextSecondary,
-                            maxLines = 1
-                        )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = product.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = NexusTextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${product.category} • ${product.unitLabel}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NexusTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

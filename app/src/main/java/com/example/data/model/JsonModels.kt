@@ -27,7 +27,8 @@ data class PaymentEntry(
     val referenceCode: String = "",
     val batchCode: String = "",
     val cashTenderedUsd: Double = 0.0,
-    val changeUsd: Double = 0.0
+    val changeUsd: Double = 0.0,
+    val bankCode: String = ""
 )
 
 data class CartItem(
@@ -39,7 +40,8 @@ data class CartItem(
     val quantity: Int,
     val recipe: List<RecipeIngredient>,
     val requiresOperationsPipeline: Boolean,
-    val isServiceOrder: Boolean
+    val isServiceOrder: Boolean,
+    val thumbnailUri: String = ""
 ) {
     val lineTotalUsd: Double get() = priceUsd * quantity
 }
@@ -129,6 +131,7 @@ object JsonCodec {
                 put("batchCode", p.batchCode)
                 put("cashTenderedUsd", p.cashTenderedUsd)
                 put("changeUsd", p.changeUsd)
+                put("bankCode", p.bankCode)
             })
         }
         return arr.toString()
@@ -148,7 +151,8 @@ object JsonCodec {
                     referenceCode = obj.optString("referenceCode"),
                     batchCode = obj.optString("batchCode"),
                     cashTenderedUsd = obj.optDouble("cashTenderedUsd", 0.0),
-                    changeUsd = obj.optDouble("changeUsd", 0.0)
+                    changeUsd = obj.optDouble("changeUsd", 0.0),
+                    bankCode = obj.optString("bankCode", "")
                 )
             }
         }.getOrDefault(emptyList())

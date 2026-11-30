@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,12 +64,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppConfigEntity
 import com.example.data.local.CustomerEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.model.CartItem
 import com.example.data.model.JsonCodec
 import com.example.data.model.PaymentEntry
 import com.example.data.model.PaymentMethod
+import com.example.data.model.VenezuelaBanksData
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.NexusBg
@@ -100,7 +104,8 @@ fun CheckoutMultipagoSheet(
         deliveryLng: Double,
         redeemLoyaltyReward: Boolean
     ) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    config: AppConfigEntity? = null
 ) {
     BackHandler(onBack = onDismiss)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -131,6 +136,9 @@ fun CheckoutMultipagoSheet(
     }
     var referenceInput by remember { mutableStateOf("") }
     var batchInput by remember { mutableStateOf("") }
+    var selectedBank by remember(config?.merchantBankCode) {
+        mutableStateOf(VenezuelaBanksData.findByCode(config?.merchantBankCode ?: "0102"))
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     var sendToDelivery by remember { mutableStateOf(false) }
@@ -295,6 +303,7 @@ fun CheckoutMultipagoSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(entry.methodLabel, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = NexusTextPrimary)
                                     val detail = buildString {
+                                        if (entry.bankCode.isNotBlank()) append("Banco: ${entry.bankCode} ")
                                         if (entry.referenceCode.isNotBlank()) append("Ref: ${entry.referenceCode} ")
                                         if (entry.batchCode.isNotBlank()) append("Lote: ${entry.batchCode} ")
                                         if (entry.changeUsd > 0) append("Vuelto: ${Formatters.usd(entry.changeUsd)}")
@@ -386,6 +395,57 @@ fun CheckoutMultipagoSheet(
                     )
                 }
 
+                if (selectedMethod == PaymentMethod.PAGO_MOVIL) {
+                    if (config != null) {
+                        Surface(
+                            color = NexusCardElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "RECEPTOR PAGO MÓVIL COMERCIO",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor
+                                )
+                                Text(
+                                    text = "${config.merchantBankCode} • ${config.merchantBankName} | ${config.merchantDocumentId}",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NexusTextPrimary
+                                )
+                                Text(
+                                    text = "Teléfono: ${config.merchantPagoMovilPhone} • Tasa ${String.format(java.util.Locale.US, "%.2f", exchangeRateBs)} Bs/$",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 11.sp,
+                                    color = NexusTextSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    Text("Banco Emisor (SUDEBAN Venezuela)", fontSize = 11.sp, color = NexusTextSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(VenezuelaBanksData.BANKS, key = { it.code }) { bank ->
+                            FilterChip(
+                                selected = selectedBank.code == bank.code,
+                                onClick = { selectedBank = bank },
+                                label = { Text(bank.displayLabel, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accentColor.copy(alpha = 0.22f),
+                                    selectedLabelColor = accentColor
+                                )
+                            )
+                        }
+                    }
+                }
+
                 if (selectedMethod.requiresReference) {
                     OutlinedTextField(
                         value = referenceInput,
@@ -455,13 +515,18 @@ fun CheckoutMultipagoSheet(
                         paymentEntries.add(
                             PaymentEntry(
                                 methodCode = selectedMethod.code,
-                                methodLabel = selectedMethod.displayName,
+                                methodLabel = if (selectedMethod == PaymentMethod.PAGO_MOVIL) {
+                                    "Pago Móvil (${selectedBank.shortName})"
+                                } else {
+                                    selectedMethod.displayName
+                                },
                                 amountUsd = amtUsd,
                                 amountBs = amtUsd * exchangeRateBs,
                                 referenceCode = referenceInput.trim(),
                                 batchCode = batchInput.trim(),
                                 cashTenderedUsd = tendered,
-                                changeUsd = change
+                                changeUsd = change,
+                                bankCode = if (selectedMethod == PaymentMethod.PAGO_MOVIL) selectedBank.code else ""
                             )
                         )
                         referenceInput = ""

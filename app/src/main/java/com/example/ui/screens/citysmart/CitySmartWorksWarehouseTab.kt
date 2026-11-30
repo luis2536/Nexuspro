@@ -78,7 +78,6 @@ import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusBorder
 import com.example.ui.theme.NexusCard
-import com.example.ui.theme.NexusCardElevated
 import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.theme.StatusDanger
@@ -566,6 +565,7 @@ fun CitySmartWorksWarehouseTab(
             },
             confirmButton = {
                 Button(
+                    enabled = title.isNotBlank(),
                     onClick = {
                         onCreateTask(
                             cat,
@@ -656,6 +656,7 @@ fun CitySmartWorksWarehouseTab(
             },
             confirmButton = {
                 Button(
+                    enabled = name.isNotBlank(),
                     onClick = {
                         onAddWarehouseItem(
                             sku,

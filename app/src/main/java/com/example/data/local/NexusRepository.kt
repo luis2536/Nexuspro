@@ -10,6 +10,8 @@ import com.example.data.model.PaymentEntry
 import com.example.data.model.SaleLineItem
 import com.example.data.model.ShiftType
 import com.example.data.model.UserRole
+import com.example.data.model.VenezuelaMunicipality
+import com.example.data.model.VenezuelaState
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +41,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
     private val municipalTaskDao = db.municipalTaskDao()
     private val municipalPayrollDao = db.municipalPayrollDao()
     private val municipalWarehouseDao = db.municipalWarehouseDao()
+    private val municipalDepartmentDao = db.municipalDepartmentDao()
+    private val municipalTreasuryDao = db.municipalTreasuryDao()
+    private val municipalOrdinanceDao = db.municipalOrdinanceDao()
+    private val municipalAlertDao = db.municipalAlertDao()
+    private val socialCampaignDao = db.socialCampaignDao()
 
     val configFlow: Flow<AppConfigEntity?> = configDao.observeConfig()
     val usersFlow: Flow<List<UserAccountEntity>> = userDao.observeAll()
@@ -52,6 +59,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
     val municipalTasksFlow: Flow<List<MunicipalTaskEntity>> = municipalTaskDao.observeAll()
     val municipalPayrollFlow: Flow<List<MunicipalPayrollEntity>> = municipalPayrollDao.observeAll()
     val municipalWarehouseFlow: Flow<List<MunicipalWarehouseEntity>> = municipalWarehouseDao.observeAll()
+    val municipalDepartmentsFlow: Flow<List<MunicipalDepartmentEntity>> = municipalDepartmentDao.observeAll()
+    val municipalTreasuryFlow: Flow<List<MunicipalTreasuryEntryEntity>> = municipalTreasuryDao.observeAll()
+    val municipalOrdinancesFlow: Flow<List<MunicipalOrdinanceEntity>> = municipalOrdinanceDao.observeAll()
+    val municipalAlertsFlow: Flow<List<MunicipalAlertEntity>> = municipalAlertDao.observeAll()
+    val socialCampaignsFlow: Flow<List<SocialCampaignEntity>> = socialCampaignDao.observeAll()
 
     fun observeInventoryByNiche(nicheCode: String): Flow<List<InventoryItemEntity>> =
         inventoryDao.observeByNiche(nicheCode)
@@ -78,6 +90,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             }
             if (municipalSectorDao.getAllOnce().isEmpty()) {
                 seedMunicipalDemoData()
+            } else if (municipalDepartmentDao.getAllOnce().isEmpty()) {
+                seedLoppmDataInternal()
+            }
+            if (socialCampaignDao.getAllOnce().isEmpty()) {
+                socialCampaignDao.insertAll(DemoDataSeeder.seedSocialCampaigns())
             }
         }
     }
@@ -90,6 +107,7 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             productDao.insertAll(DemoDataSeeder.seedProducts())
             customerDao.insertAll(DemoDataSeeder.seedCustomers())
             operationOrderDao.insertAll(DemoDataSeeder.seedDemoOperations())
+            socialCampaignDao.insertAll(DemoDataSeeder.seedSocialCampaigns())
             seedMunicipalDataInternal()
         }
     }
@@ -106,6 +124,14 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         municipalTaskDao.insertAll(CitySmartSeeder.seedTasks())
         municipalPayrollDao.insertAll(CitySmartSeeder.seedPayroll())
         municipalWarehouseDao.insertAll(CitySmartSeeder.seedWarehouse())
+        seedLoppmDataInternal()
+    }
+
+    private suspend fun seedLoppmDataInternal() {
+        municipalDepartmentDao.insertAll(LoppmSeeder.seedDepartments())
+        municipalTreasuryDao.insertAll(LoppmSeeder.seedTreasuryEntries())
+        municipalOrdinanceDao.insertAll(LoppmSeeder.seedOrdinances())
+        municipalAlertDao.insertAll(LoppmSeeder.seedInitialAlerts())
     }
 
     suspend fun registerUser(
@@ -222,12 +248,18 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             municipalTaskDao.clearAll()
             municipalPayrollDao.clearAll()
             municipalWarehouseDao.clearAll()
+            municipalDepartmentDao.clearAll()
+            municipalTreasuryDao.clearAll()
+            municipalOrdinanceDao.clearAll()
+            municipalAlertDao.clearAll()
+            socialCampaignDao.clearAll()
             userDao.insertAll(DemoDataSeeder.seedUsers())
             configDao.upsertConfig(DemoDataSeeder.defaultConfig().copy(activeUserId = currentUserId))
             inventoryDao.insertAll(DemoDataSeeder.seedInventory())
             productDao.insertAll(DemoDataSeeder.seedProducts())
             customerDao.insertAll(DemoDataSeeder.seedCustomers())
             operationOrderDao.insertAll(DemoDataSeeder.seedDemoOperations())
+            socialCampaignDao.insertAll(DemoDataSeeder.seedSocialCampaigns())
             seedMunicipalDataInternal()
         }
     }
@@ -247,6 +279,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             municipalTaskDao.clearAll()
             municipalPayrollDao.clearAll()
             municipalWarehouseDao.clearAll()
+            municipalDepartmentDao.clearAll()
+            municipalTreasuryDao.clearAll()
+            municipalOrdinanceDao.clearAll()
+            municipalAlertDao.clearAll()
+            socialCampaignDao.clearAll()
             userDao.insertAll(DemoDataSeeder.seedUsers())
             configDao.upsertConfig(
                 DemoDataSeeder.defaultConfig().copy(activeUserId = null, nextTicketSeq = 1)
@@ -503,6 +540,260 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         municipalWarehouseDao.upsert(item.copy(updatedAt = System.currentTimeMillis()))
     }
 
+    suspend fun upsertMunicipalDepartment(department: MunicipalDepartmentEntity) {
+        municipalDepartmentDao.upsert(department.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun upsertMunicipalTreasuryEntry(entry: MunicipalTreasuryEntryEntity) {
+        municipalTreasuryDao.upsert(entry)
+    }
+
+    suspend fun upsertMunicipalOrdinance(ordinance: MunicipalOrdinanceEntity) {
+        municipalOrdinanceDao.upsert(ordinance.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun upsertMunicipalAlert(alert: MunicipalAlertEntity) {
+        municipalAlertDao.upsert(alert)
+    }
+
+    suspend fun insertMunicipalAlerts(alerts: List<MunicipalAlertEntity>) {
+        if (alerts.isNotEmpty()) municipalAlertDao.insertAll(alerts)
+    }
+
+    suspend fun acknowledgeMunicipalAlert(alertId: String, ack: Boolean = true) {
+        municipalAlertDao.setAcknowledged(alertId, ack)
+    }
+
+    // --- Pro License, Product Thumbnails, Social Campaigns, Client & Worker Restricted Flows, Territory ---
+
+    suspend fun activateLicense(rawCode: String): Boolean {
+        val clean = rawCode.trim()
+        if (clean != "25813887") return false
+        val cfg = configDao.getConfig() ?: DemoDataSeeder.defaultConfig()
+        configDao.upsertConfig(cfg.copy(isProLicensed = true, licenseCode = clean))
+        return true
+    }
+
+    suspend fun updateProductThumbnail(productId: String, uri: String) {
+        productDao.updateThumbnail(productId, uri)
+    }
+
+    suspend fun upsertSocialCampaign(campaign: SocialCampaignEntity) {
+        socialCampaignDao.upsert(campaign)
+    }
+
+    suspend fun deleteSocialCampaign(campaignId: String) {
+        socialCampaignDao.deleteById(campaignId)
+    }
+
+    suspend fun incrementCampaignShares(campaign: SocialCampaignEntity) {
+        socialCampaignDao.upsert(campaign.copy(sharesCount = campaign.sharesCount + 1))
+    }
+
+    suspend fun submitClientPortalOrder(
+        clientUser: UserAccountEntity,
+        cartItems: List<CartItem>,
+        payment: PaymentEntry,
+        deliveryAddress: String,
+        deliveryLat: Double,
+        deliveryLng: Double
+    ): TransactionEntity {
+        return db.withTransaction {
+            val latestCfg = configDao.getConfig() ?: DemoDataSeeder.defaultConfig()
+            val activeShift = shiftDao.getActiveShift()
+            val shiftId = activeShift?.id ?: "CLIENT-PORTAL"
+            val ticketNum = "#NX-${latestCfg.nextTicketSeq}"
+            val totalUsd = cartItems.sumOf { it.lineTotalUsd }.coerceAtLeast(0.0)
+            val totalBs = totalUsd * latestCfg.exchangeRateBs
+            val now = System.currentTimeMillis()
+
+            val existingCustomer = customerDao.getAllOnce().firstOrNull {
+                it.email.equals(clientUser.email, ignoreCase = true) ||
+                    it.name.equals(clientUser.fullName, ignoreCase = true)
+            } ?: CustomerEntity(
+                id = "cust_${clientUser.id}",
+                name = clientUser.fullName,
+                phone = latestCfg.whatsappHandle,
+                email = clientUser.email,
+                loyaltyPoints = 1,
+                loyaltyTarget = 10,
+                totalPurchases = 0,
+                totalSpentUsd = 0.0,
+                lastVisitAt = now,
+                notes = "Cliente Portal Auto-Atención"
+            )
+
+            val saleLines = cartItems.map {
+                SaleLineItem(
+                    productId = it.productId,
+                    sku = it.sku,
+                    productName = it.name,
+                    quantity = it.quantity,
+                    unitPriceUsd = it.priceUsd,
+                    lineTotalUsd = it.lineTotalUsd
+                )
+            }
+
+            val tx = TransactionEntity(
+                id = UUID.randomUUID().toString(),
+                ticketNumber = ticketNum,
+                shiftId = shiftId,
+                nicheCode = latestCfg.activeNicheCode,
+                customerId = existingCustomer.id,
+                customerName = existingCustomer.name,
+                itemsJson = JsonCodec.encodeSaleItems(saleLines),
+                subtotalUsd = totalUsd,
+                discountUsd = 0.0,
+                totalUsd = totalUsd,
+                totalBs = totalBs,
+                exchangeRate = latestCfg.exchangeRateBs,
+                paymentsJson = JsonCodec.encodePayments(listOf(payment)),
+                createdAt = now,
+                webhookSynced = false
+            )
+            transactionDao.insert(tx)
+
+            cartItems.forEach { cartItem ->
+                cartItem.recipe.forEach { ing ->
+                    inventoryDao.deductStock(ing.inventoryItemId, ing.quantityRequired * cartItem.quantity)
+                }
+            }
+
+            customerDao.upsert(
+                existingCustomer.copy(
+                    loyaltyPoints = (existingCustomer.loyaltyPoints + 1).coerceAtMost(existingCustomer.loyaltyTarget),
+                    totalPurchases = existingCustomer.totalPurchases + 1,
+                    totalSpentUsd = existingCustomer.totalSpentUsd + totalUsd,
+                    lastVisitAt = now
+                )
+            )
+
+            val summary = cartItems.joinToString(", ") { "${it.quantity}x ${it.name}" }
+            operationOrderDao.upsert(
+                OperationOrderEntity(
+                    id = UUID.randomUUID().toString(),
+                    ticketNumber = ticketNum,
+                    shiftId = shiftId,
+                    nicheCode = latestCfg.activeNicheCode,
+                    customerName = existingCustomer.name,
+                    customerPhone = existingCustomer.phone,
+                    summary = "Portal Cliente • $summary",
+                    stage = 1,
+                    mode = OperationMode.DELIVERY.name,
+                    deliveryStatus = DeliveryStatus.ASIGNADO.name,
+                    driverName = "Despacho Digital",
+                    lat = deliveryLat,
+                    lng = deliveryLng,
+                    addressLabel = deliveryAddress.ifBlank { "Retiro / Delivery Portal Cliente" },
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+
+            configDao.upsertConfig(latestCfg.copy(nextTicketSeq = latestCfg.nextTicketSeq + 1))
+            tx
+        }
+    }
+
+    suspend fun submitRestrictedFieldFaultReport(
+        reporterName: String,
+        reporterRole: String,
+        sector: MunicipalSectorEntity,
+        category: String,
+        title: String,
+        description: String,
+        photoUri: String
+    ) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val task = MunicipalTaskEntity(
+                id = "tsk_${UUID.randomUUID().toString().take(8)}",
+                category = category,
+                sectorId = sector.id,
+                sectorName = sector.name,
+                title = title.trim(),
+                description = "${description.trim()}\n[Reportado por $reporterRole: $reporterName]",
+                assignedSupervisor = sector.supervisorName,
+                assignedCrew = "Por asignar • Reporte $reporterRole",
+                priority = "ALTA",
+                status = "REPORTADO",
+                progressPct = 10,
+                hoursLogged = 0.0,
+                budgetUsd = 0.0,
+                householdsAffected = 25,
+                lat = sector.lat,
+                lng = sector.lng,
+                photoUri = photoUri,
+                createdAt = now,
+                updatedAt = now
+            )
+            municipalTaskDao.upsert(task)
+
+            if (category == "FALLA") {
+                municipalSectorDao.upsert(sector.copy(openFaultsCount = sector.openFaultsCount + 1))
+                municipalAlertDao.upsert(
+                    MunicipalAlertEntity(
+                        id = "alr_${UUID.randomUUID().toString().take(8)}",
+                        severity = "ALTA",
+                        category = "COMUNIDAD",
+                        sectorName = sector.name,
+                        departmentName = "Atención Ciudadana / Campo",
+                        title = title.trim(),
+                        message = "$reporterName ($reporterRole): ${description.trim().ifBlank { title.trim() }}",
+                        isAcknowledged = false,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun syncTerritoryJurisdictionSectors(
+        govLevel: String,
+        state: VenezuelaState,
+        municipality: VenezuelaMunicipality
+    ): MunicipalSectorEntity {
+        val now = System.currentTimeMillis()
+        val zoneCode = "VZ-${state.id.take(3).uppercase(Locale.ROOT)}-${municipality.id.take(3).uppercase(Locale.ROOT)}"
+        val sectorId = "sec_vz_${state.id}_${municipality.id}"
+        val sector = MunicipalSectorEntity(
+            id = sectorId,
+            zoneCode = zoneCode,
+            name = "${municipality.name} • ${state.name}",
+            lat = municipality.lat,
+            lng = municipality.lng,
+            supervisorName = "Coord. ${municipality.name}",
+            supervisorPhone = "584125550199",
+            personnelBreakdown = "12 Aseo • 8 Obras • 4 Inspectores • 3 Censo 1x10",
+            residenceAreasSummary = "Parroquia Capital ${municipality.name}, ${state.name}",
+            totalWorkers = 27,
+            activeWorkersNow = 24,
+            wasteSchedule = "Diario 06:00 AM • Ruta ${municipality.name}",
+            wasteStatus = "EN_RUTA",
+            wasteProgressPct = 68,
+            householdsCensused = 1540,
+            housingUnitsImproved = 76,
+            activeWorksCount = 3,
+            openFaultsCount = 1,
+            latestReportTitle = "Jurisdicción Activa: $govLevel (${municipality.name})",
+            latestReportBody = "Monitoreo satelital Google Maps conectado a ${municipality.name}, Estado ${state.name} (${state.region}).",
+            latestReportBy = "Centro Territorial City Smart",
+            latestReportUpdatedAt = now
+        )
+        db.withTransaction {
+            val cfg = configDao.getConfig() ?: DemoDataSeeder.defaultConfig()
+            configDao.upsertConfig(
+                cfg.copy(
+                    activeGovLevel = govLevel,
+                    activeStateId = state.id,
+                    activeMunicipalityId = municipality.id
+                )
+            )
+            municipalSectorDao.upsert(sector)
+        }
+        return sector
+    }
+
     suspend fun exportFullDatabaseJson(): String {
         val cfg = configDao.getConfig() ?: DemoDataSeeder.defaultConfig()
         val users = userDao.getAllOnce()
@@ -518,6 +809,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         val tasks = municipalTaskDao.getAllOnce()
         val payroll = municipalPayrollDao.getAllOnce()
         val warehouse = municipalWarehouseDao.getAllOnce()
+        val departments = municipalDepartmentDao.getAllOnce()
+        val treasury = municipalTreasuryDao.getAllOnce()
+        val ordinances = municipalOrdinanceDao.getAllOnce()
+        val alerts = municipalAlertDao.getAllOnce()
+        val campaigns = socialCampaignDao.getAllOnce()
 
         val root = JSONObject()
         root.put("schema", "nexus_ops_pro_backup_v1")
@@ -534,6 +830,20 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             put("clientReceiptTemplate", cfg.clientReceiptTemplate)
             put("shiftCloseTemplate", cfg.shiftCloseTemplate)
             put("nextTicketSeq", cfg.nextTicketSeq)
+            put("isProLicensed", cfg.isProLicensed)
+            put("licenseCode", cfg.licenseCode)
+            put("merchantBankCode", cfg.merchantBankCode)
+            put("merchantBankName", cfg.merchantBankName)
+            put("merchantPagoMovilPhone", cfg.merchantPagoMovilPhone)
+            put("merchantDocumentId", cfg.merchantDocumentId)
+            put("whatsappHandle", cfg.whatsappHandle)
+            put("instagramHandle", cfg.instagramHandle)
+            put("tiktokHandle", cfg.tiktokHandle)
+            put("facebookPage", cfg.facebookPage)
+            put("telegramChannel", cfg.telegramChannel)
+            put("activeGovLevel", cfg.activeGovLevel)
+            put("activeStateId", cfg.activeStateId)
+            put("activeMunicipalityId", cfg.activeMunicipalityId)
         })
 
         root.put("users", JSONArray().apply {
@@ -598,6 +908,8 @@ class NexusRepository(private val db: NexusOpsDatabase) {
                     put("recipeJson", p.recipeJson)
                     put("requiresOperationsPipeline", p.requiresOperationsPipeline)
                     put("isServiceOrder", p.isServiceOrder)
+                    put("thumbnailUri", p.thumbnailUri)
+                    put("promoBadge", p.promoBadge)
                 })
             }
         })
@@ -798,6 +1110,95 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             }
         })
 
+        root.put("municipalDepartments", JSONArray().apply {
+            departments.forEach { d ->
+                put(JSONObject().apply {
+                    put("id", d.id)
+                    put("code", d.code)
+                    put("name", d.name)
+                    put("loppmBranch", d.loppmBranch)
+                    put("legalBasis", d.legalBasis)
+                    put("headName", d.headName)
+                    put("headTitle", d.headTitle)
+                    put("staffCount", d.staffCount)
+                    put("allocatedBudgetUsd", d.allocatedBudgetUsd)
+                    put("executedBudgetUsd", d.executedBudgetUsd)
+                    put("kpiScorePct", d.kpiScorePct)
+                    put("operationalStatus", d.operationalStatus)
+                    put("maneuverProtocol", d.maneuverProtocol)
+                    put("updatedAt", d.updatedAt)
+                })
+            }
+        })
+
+        root.put("municipalTreasury", JSONArray().apply {
+            treasury.forEach { tr ->
+                put(JSONObject().apply {
+                    put("id", tr.id)
+                    put("entryType", tr.entryType)
+                    put("taxCategory", tr.taxCategory)
+                    put("departmentCode", tr.departmentCode)
+                    put("sectorName", tr.sectorName)
+                    put("description", tr.description)
+                    put("amountUsd", tr.amountUsd)
+                    put("amountBs", tr.amountBs)
+                    put("exchangeRate", tr.exchangeRate)
+                    put("status", tr.status)
+                    put("legalRef", tr.legalRef)
+                    put("createdAt", tr.createdAt)
+                })
+            }
+        })
+
+        root.put("municipalOrdinances", JSONArray().apply {
+            ordinances.forEach { ord ->
+                put(JSONObject().apply {
+                    put("id", ord.id)
+                    put("docType", ord.docType)
+                    put("codeNumber", ord.codeNumber)
+                    put("title", ord.title)
+                    put("issuingOrgan", ord.issuingOrgan)
+                    put("sectorScope", ord.sectorScope)
+                    put("status", ord.status)
+                    put("summary", ord.summary)
+                    put("updatedAt", ord.updatedAt)
+                })
+            }
+        })
+
+        root.put("municipalAlerts", JSONArray().apply {
+            alerts.forEach { al ->
+                put(JSONObject().apply {
+                    put("id", al.id)
+                    put("severity", al.severity)
+                    put("category", al.category)
+                    put("sectorName", al.sectorName)
+                    put("departmentName", al.departmentName)
+                    put("title", al.title)
+                    put("message", al.message)
+                    put("isAcknowledged", al.isAcknowledged)
+                    put("createdAt", al.createdAt)
+                })
+            }
+        })
+
+        root.put("socialCampaigns", JSONArray().apply {
+            campaigns.forEach { cmp ->
+                put(JSONObject().apply {
+                    put("id", cmp.id)
+                    put("nicheCode", cmp.nicheCode)
+                    put("title", cmp.title)
+                    put("message", cmp.message)
+                    put("discountBadge", cmp.discountBadge)
+                    put("targetNetwork", cmp.targetNetwork)
+                    put("linkedProductId", cmp.linkedProductId)
+                    put("isActive", cmp.isActive)
+                    put("sharesCount", cmp.sharesCount)
+                    put("createdAt", cmp.createdAt)
+                })
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -822,6 +1223,11 @@ class NexusRepository(private val db: NexusOpsDatabase) {
             municipalTaskDao.clearAll()
             municipalPayrollDao.clearAll()
             municipalWarehouseDao.clearAll()
+            municipalDepartmentDao.clearAll()
+            municipalTreasuryDao.clearAll()
+            municipalOrdinanceDao.clearAll()
+            municipalAlertDao.clearAll()
+            socialCampaignDao.clearAll()
 
             root.optJSONObject("config")?.let { c ->
                 configDao.upsertConfig(
@@ -836,7 +1242,21 @@ class NexusRepository(private val db: NexusOpsDatabase) {
                         webhookUrl = c.optString("webhookUrl", ""),
                         clientReceiptTemplate = c.optString("clientReceiptTemplate", ""),
                         shiftCloseTemplate = c.optString("shiftCloseTemplate", ""),
-                        nextTicketSeq = c.optInt("nextTicketSeq", 101)
+                        nextTicketSeq = c.optInt("nextTicketSeq", 101),
+                        isProLicensed = c.optBoolean("isProLicensed", false),
+                        licenseCode = c.optString("licenseCode", ""),
+                        merchantBankCode = c.optString("merchantBankCode", "0134"),
+                        merchantBankName = c.optString("merchantBankName", "Banesco"),
+                        merchantPagoMovilPhone = c.optString("merchantPagoMovilPhone", "04125550199"),
+                        merchantDocumentId = c.optString("merchantDocumentId", "J-50123456-7"),
+                        whatsappHandle = c.optString("whatsappHandle", "584125550199"),
+                        instagramHandle = c.optString("instagramHandle", "@nexusops.pro"),
+                        tiktokHandle = c.optString("tiktokHandle", "@nexusops.pro"),
+                        facebookPage = c.optString("facebookPage", "NexusOpsProVE"),
+                        telegramChannel = c.optString("telegramChannel", "@nexusops_ve"),
+                        activeGovLevel = c.optString("activeGovLevel", "ALCALDE"),
+                        activeStateId = c.optString("activeStateId", "miranda"),
+                        activeMunicipalityId = c.optString("activeMunicipalityId", "chacao")
                     )
                 )
             }
@@ -924,7 +1344,9 @@ class NexusRepository(private val db: NexusOpsDatabase) {
                             unitLabel = o.getString("unitLabel"),
                             recipeJson = o.getString("recipeJson"),
                             requiresOperationsPipeline = o.getBoolean("requiresOperationsPipeline"),
-                            isServiceOrder = o.getBoolean("isServiceOrder")
+                            isServiceOrder = o.getBoolean("isServiceOrder"),
+                            thumbnailUri = o.optString("thumbnailUri", ""),
+                            promoBadge = o.optString("promoBadge", "")
                         )
                     )
                 }
@@ -1179,6 +1601,125 @@ class NexusRepository(private val db: NexusOpsDatabase) {
                     )
                 }
                 municipalWarehouseDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalDepartments")?.let { arr ->
+                val list = mutableListOf<MunicipalDepartmentEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalDepartmentEntity(
+                            id = o.getString("id"),
+                            code = o.getString("code"),
+                            name = o.getString("name"),
+                            loppmBranch = o.optString("loppmBranch", "DIRECCION"),
+                            legalBasis = o.optString("legalBasis", ""),
+                            headName = o.optString("headName", ""),
+                            headTitle = o.optString("headTitle", ""),
+                            staffCount = o.optInt("staffCount", 0),
+                            allocatedBudgetUsd = o.optDouble("allocatedBudgetUsd", 0.0),
+                            executedBudgetUsd = o.optDouble("executedBudgetUsd", 0.0),
+                            kpiScorePct = o.optInt("kpiScorePct", 0),
+                            operationalStatus = o.optString("operationalStatus", "ACTIVO"),
+                            maneuverProtocol = o.optString("maneuverProtocol", ""),
+                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalDepartmentDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalTreasury")?.let { arr ->
+                val list = mutableListOf<MunicipalTreasuryEntryEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalTreasuryEntryEntity(
+                            id = o.getString("id"),
+                            entryType = o.getString("entryType"),
+                            taxCategory = o.getString("taxCategory"),
+                            departmentCode = o.optString("departmentCode", ""),
+                            sectorName = o.optString("sectorName", ""),
+                            description = o.optString("description", ""),
+                            amountUsd = o.optDouble("amountUsd", 0.0),
+                            amountBs = o.optDouble("amountBs", 0.0),
+                            exchangeRate = o.optDouble("exchangeRate", 45.5),
+                            status = o.optString("status", "RECAUDADO"),
+                            legalRef = o.optString("legalRef", ""),
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalTreasuryDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalOrdinances")?.let { arr ->
+                val list = mutableListOf<MunicipalOrdinanceEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalOrdinanceEntity(
+                            id = o.getString("id"),
+                            docType = o.getString("docType"),
+                            codeNumber = o.getString("codeNumber"),
+                            title = o.getString("title"),
+                            issuingOrgan = o.optString("issuingOrgan", ""),
+                            sectorScope = o.optString("sectorScope", ""),
+                            status = o.optString("status", "VIGENTE"),
+                            summary = o.optString("summary", ""),
+                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalOrdinanceDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("municipalAlerts")?.let { arr ->
+                val list = mutableListOf<MunicipalAlertEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        MunicipalAlertEntity(
+                            id = o.getString("id"),
+                            severity = o.optString("severity", "ALTA"),
+                            category = o.optString("category", "OPERACION"),
+                            sectorName = o.optString("sectorName", ""),
+                            departmentName = o.optString("departmentName", ""),
+                            title = o.optString("title", ""),
+                            message = o.optString("message", ""),
+                            isAcknowledged = o.optBoolean("isAcknowledged", false),
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                municipalAlertDao.insertAll(list)
+                importedCount += list.size
+            }
+
+            root.optJSONArray("socialCampaigns")?.let { arr ->
+                val list = mutableListOf<SocialCampaignEntity>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        SocialCampaignEntity(
+                            id = o.getString("id"),
+                            nicheCode = o.optString("nicheCode", BusinessNiche.RESTAURANT.code),
+                            title = o.getString("title"),
+                            message = o.optString("message", ""),
+                            discountBadge = o.optString("discountBadge", "PROMO"),
+                            targetNetwork = o.optString("targetNetwork", "Instagram & WhatsApp"),
+                            linkedProductId = o.optString("linkedProductId", ""),
+                            isActive = o.optBoolean("isActive", true),
+                            sharesCount = o.optInt("sharesCount", 0),
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                socialCampaignDao.insertAll(list)
                 importedCount += list.size
             }
         }

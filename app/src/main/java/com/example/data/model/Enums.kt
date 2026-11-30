@@ -67,14 +67,80 @@ enum class BusinessNiche(
     }
 }
 
-enum class UserRole(val label: String) {
-    ADMIN("Administrador SaaS"),
-    SUPERVISOR("Supervisor Operativo"),
-    CASHIER("Operador / Cajero POS");
+enum class UserRole(
+    val label: String,
+    val badge: String,
+    val description: String,
+    val canManageDatabase: Boolean,
+    val canSellPos: Boolean,
+    val canAccessCitySmartFull: Boolean,
+    val isFieldOnly: Boolean,
+    val isClientPortalOnly: Boolean
+) {
+    ADMIN(
+        label = "Presidente / Admin SaaS",
+        badge = "CONTROL TOTAL",
+        description = "Control total de empresas, BD, City Smart Nacional, banca y redes",
+        canManageDatabase = true,
+        canSellPos = true,
+        canAccessCitySmartFull = true,
+        isFieldOnly = false,
+        isClientPortalOnly = false
+    ),
+    MAYOR(
+        label = "Alcalde / Gobernador",
+        badge = "GOBIERNO",
+        description = "Dirección total LOPPM, Hacienda, mapas, nómina y agentes IA",
+        canManageDatabase = true,
+        canSellPos = true,
+        canAccessCitySmartFull = true,
+        isFieldOnly = false,
+        isClientPortalOnly = false
+    ),
+    CASHIER(
+        label = "Vendedor / Cajero POS",
+        badge = "VENTAS",
+        description = "POS multipago, stock operativo, rutas y campañas en redes",
+        canManageDatabase = false,
+        canSellPos = true,
+        canAccessCitySmartFull = false,
+        isFieldOnly = false,
+        isClientPortalOnly = false
+    ),
+    WORKER(
+        label = "Trabajador / Campo",
+        badge = "CAMPO",
+        description = "Solo reportar fallas, check-in GPS, horas y avance (sin acceso a BD)",
+        canManageDatabase = false,
+        canSellPos = false,
+        canAccessCitySmartFull = false,
+        isFieldOnly = true,
+        isClientPortalOnly = false
+    ),
+    CLIENT(
+        label = "Cliente / Público",
+        badge = "PORTAL CLIENTE",
+        description = "Ver promos, catálogo, comprar y reportar fallas (sin acceso a BD)",
+        canManageDatabase = false,
+        canSellPos = false,
+        canAccessCitySmartFull = false,
+        isFieldOnly = false,
+        isClientPortalOnly = true
+    );
 
     companion object {
-        fun fromLabel(label: String): UserRole =
-            entries.firstOrNull { it.label == label } ?: ADMIN
+        fun fromLabel(label: String): UserRole {
+            entries.firstOrNull { it.label.equals(label, ignoreCase = true) || it.name.equals(label, ignoreCase = true) }?.let {
+                return it
+            }
+            return when {
+                label.contains("Admin", ignoreCase = true) || label.contains("Presidente", ignoreCase = true) -> ADMIN
+                label.contains("Alcalde", ignoreCase = true) || label.contains("Gobernador", ignoreCase = true) || label.contains("Supervisor", ignoreCase = true) -> MAYOR
+                label.contains("Trabajador", ignoreCase = true) || label.contains("Campo", ignoreCase = true) -> WORKER
+                label.contains("Cliente", ignoreCase = true) -> CLIENT
+                else -> CASHIER
+            }
+        }
     }
 }
 
@@ -109,7 +175,7 @@ enum class PaymentMethod(
 ) {
     CASH_USD("CASH_USD", "Efectivo USD ($)"),
     CASH_BS("CASH_BS", "Efectivo Bs"),
-    PAGO_MOVIL("PAGO_MOVIL", "Pago Móvil / Transf.", requiresReference = true),
+    PAGO_MOVIL("PAGO_MOVIL", "Pago Móvil / Banco", requiresReference = true),
     POS_CARD("POS_CARD", "Punto de Venta / Tarjeta", requiresBatch = true),
     DIGITAL_CRYPTO("DIGITAL_CRYPTO", "Digital / Zelle / Cripto / Stripe", requiresReference = true);
 
@@ -146,7 +212,7 @@ enum class DeliveryStatus(val label: String, val stepIndex: Int) {
 enum class AppTab(val label: String) {
     POS("POS"),
     STOCK("Stock"),
-    OPERATIONS("Operaciones"),
+    OPERATIONS("Ruta"),
     RECONCILIATION("Cuadre"),
-    CONNECTIONS("Conexiones")
+    CONNECTIONS("Más")
 }

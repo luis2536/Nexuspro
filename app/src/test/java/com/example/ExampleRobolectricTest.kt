@@ -246,4 +246,249 @@ class ExampleRobolectricTest {
 
         db.close()
     }
+
+    @Test
+    fun `loppm governance analytics alerts and json backup roundtrip work`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, NexusOpsDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = NexusRepository(db)
+        repo.ensureSeeded()
+
+        val depts = repo.municipalDepartmentsFlow.first()
+        val treasury = repo.municipalTreasuryFlow.first()
+        val ordinances = repo.municipalOrdinancesFlow.first()
+        val alerts = repo.municipalAlertsFlow.first()
+
+        assertEquals(14, depts.size)
+        assertTrue(depts.any { it.loppmBranch == "DELIBERANTE" })
+        assertTrue(depts.any { it.loppmBranch == "CONTROL_FISCAL" })
+        assertTrue(depts.any { it.loppmBranch == "PLANIFICACION" })
+        assertTrue(depts.any { it.loppmBranch == "AUXILIAR" })
+        assertTrue(treasury.size >= 7)
+        assertTrue(ordinances.size >= 5)
+        assertTrue(alerts.size >= 3)
+
+        val sectors = repo.municipalSectorsFlow.first()
+        val workers = repo.municipalWorkersFlow.first()
+        val tasks = repo.municipalTasksFlow.first()
+        val payroll = repo.municipalPayrollFlow.first()
+        val warehouse = repo.municipalWarehouseFlow.first()
+
+        val summary = com.example.util.MunicipalAnalyticsEngine.computeDecisionSummary(
+            sectors = sectors,
+            workers = workers,
+            tasks = tasks,
+            payroll = payroll,
+            warehouse = warehouse,
+            departments = depts,
+            treasury = treasury,
+            exchangeRateBs = 45.5
+        )
+        assertTrue(summary.healthScore in 1..100)
+        assertTrue(summary.fiscal.totalIncomeUsd > 0.0)
+        assertTrue(summary.sectorRisks.size == sectors.size)
+        assertTrue(summary.topDecisionActions.isNotEmpty())
+
+        val criticalSector = sectors.first().copy(openFaultsCount = 5, wasteProgressPct = 25)
+        val detectedAlerts = com.example.util.MunicipalAnalyticsEngine.evaluateAutoAlerts(
+            sectors = listOf(criticalSector),
+            workers = workers,
+            tasks = tasks,
+            warehouse = warehouse,
+            departments = depts,
+            existingAlerts = alerts
+        )
+        assertTrue(detectedAlerts.any { it.id == "auto_sec_${criticalSector.id}" })
+
+        val backupJson = repo.exportFullDatabaseJson()
+        assertTrue(backupJson.contains("municipalDepartments"))
+        assertTrue(backupJson.contains("municipalTreasury"))
+        assertTrue(backupJson.contains("municipalOrdinances"))
+        assertTrue(backupJson.contains("municipalAlerts"))
+
+        val restored = repo.importFullDatabaseJson(backupJson)
+        assertTrue(restored >= 40)
+
+        db.close()
+    }
+
+    @Test
+    fun `pro license code 25813887 activates license and rejects invalid codes`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, NexusOpsDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = NexusRepository(db)
+        repo.ensureSeeded()
+
+        assertTrue(!repo.activateLicense("0000"))
+        assertTrue(!repo.activateLicense("12345678"))
+        val cfgBefore = repo.configFlow.first()!!
+        assertTrue(!cfgBefore.isProLicensed)
+
+        assertTrue(repo.activateLicense("25813887"))
+        val cfgAfter = repo.configFlow.first()!!
+        assertTrue(cfgAfter.isProLicensed)
+        assertEquals("25813887", cfgAfter.licenseCode)
+
+        db.close()
+    }
+
+    @Test
+    fun `venezuela territory hierarchy covers 24 states and syncs jurisdiction sectors`() = runTest {
+        assertEquals(24, com.example.data.model.VenezuelaTerritoryData.STATES.size)
+        val zulia = com.example.data.model.VenezuelaTerritoryData.findState("zulia")
+        assertEquals("Zulia", zulia.name)
+        val maracaibo = com.example.data.model.VenezuelaTerritoryData.findMunicipality("zulia", "maracaibo")
+        assertEquals("Maracaibo", maracaibo.name)
+        assertTrue(maracaibo.lat in 10.0..11.0)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, NexusOpsDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = NexusRepository(db)
+        repo.ensureSeeded()
+
+        val synced = repo.syncTerritoryJurisdictionSectors("GOBERNADOR", zulia, maracaibo)
+        assertTrue(synced.name.contains("Maracaibo"))
+        val cfg = repo.configFlow.first()!!
+        assertEquals("GOBERNADOR", cfg.activeGovLevel)
+        assertEquals("zulia", cfg.activeStateId)
+        assertEquals("maracaibo", cfg.activeMunicipalityId)
+
+        db.close()
+    }
+
+    @Test
+    fun `venezuela banks data and rbac role permissions behave securely`() = runTest {
+        assertTrue(com.example.data.model.VenezuelaBanksData.BANKS.size >= 10)
+        val banesco = com.example.data.model.VenezuelaBanksData.findByCode("0134")
+        assertEquals("Banesco", banesco.shortName)
+        assertTrue(com.example.data.model.VenezuelaBanksData.isValidReference("98765432"))
+        assertTrue(!com.example.data.model.VenezuelaBanksData.isValidReference("12"))
+        val shareText = com.example.data.model.VenezuelaBanksData.buildPagoMovilShareText(
+            bank = banesco,
+            documentId = "J-50123456-0",
+            phone = "04141234567",
+            amountBs = 455.0,
+            concept = "Orden #101"
+        )
+        assertTrue(shareText.contains("0134"))
+        assertTrue(shareText.contains("455.00"))
+
+        val clientRole = com.example.data.model.UserRole.fromLabel("Cliente / Público")
+        assertTrue(clientRole.isClientPortalOnly)
+        assertTrue(!clientRole.canManageDatabase)
+        assertTrue(!clientRole.canAccessCitySmartFull)
+
+        val workerRole = com.example.data.model.UserRole.fromLabel("Trabajador / Campo")
+        assertTrue(workerRole.isFieldOnly)
+        assertTrue(!workerRole.canManageDatabase)
+        assertTrue(!workerRole.canAccessCitySmartFull)
+
+        val cashierRole = com.example.data.model.UserRole.fromLabel("Vendedor / Cajero POS")
+        assertTrue(cashierRole.canSellPos)
+        assertTrue(!cashierRole.canManageDatabase)
+        assertTrue(!cashierRole.canAccessCitySmartFull)
+
+        val mayorRole = com.example.data.model.UserRole.fromLabel("Alcalde / Gobernador")
+        assertTrue(mayorRole.canManageDatabase)
+        assertTrue(mayorRole.canAccessCitySmartFull)
+    }
+
+    @Test
+    fun `client portal order fault report social campaigns thumbnails and v5 json backup work`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, NexusOpsDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = NexusRepository(db)
+        repo.ensureSeeded()
+
+        val clientRes = repo.registerUser(
+            fullName = "Cliente Prueba",
+            email = "cliente.test@nexus.ve",
+            companyName = "Particular",
+            role = com.example.data.model.UserRole.CLIENT,
+            niche = BusinessNiche.RESTAURANT,
+            password = "secret123"
+        ) as com.example.data.local.AuthResult.Success
+
+        val products = repo.observeProductsByNiche(BusinessNiche.RESTAURANT.code).first()
+        val burger = products.first()
+        repo.updateProductThumbnail(burger.id, "content://media/picker/test_burger.jpg")
+        val updatedBurger = repo.observeProductsByNiche(BusinessNiche.RESTAURANT.code).first().first { it.id == burger.id }
+        assertEquals("content://media/picker/test_burger.jpg", updatedBurger.thumbnailUri)
+
+        val tx = repo.submitClientPortalOrder(
+            clientUser = clientRes.user,
+            cartItems = listOf(
+                CartItem(
+                    productId = burger.id,
+                    sku = burger.sku,
+                    name = burger.name,
+                    category = burger.category,
+                    priceUsd = burger.priceUsd,
+                    quantity = 1,
+                    recipe = JsonCodec.decodeRecipe(burger.recipeJson),
+                    requiresOperationsPipeline = true,
+                    isServiceOrder = false,
+                    thumbnailUri = updatedBurger.thumbnailUri
+                )
+            ),
+            payment = PaymentEntry(
+                methodCode = PaymentMethod.PAGO_MOVIL.code,
+                methodLabel = "Pago Móvil (Banesco)",
+                amountUsd = burger.priceUsd,
+                amountBs = burger.priceUsd * 45.5,
+                referenceCode = "PM889900",
+                bankCode = "0134"
+            ),
+            deliveryAddress = "Altamira Sur",
+            deliveryLat = 10.495,
+            deliveryLng = -66.851
+        )
+        assertTrue(tx.ticketNumber.startsWith("#NX-"))
+        assertEquals("CLIENT-PORTAL", tx.shiftId)
+
+        val sector = repo.municipalSectorsFlow.first().first()
+        repo.submitRestrictedFieldFaultReport(
+            reporterName = "Cliente Prueba",
+            reporterRole = clientRes.user.role,
+            sector = sector,
+            category = "FALLA",
+            title = "Falla alumbrado Av. Principal",
+            description = "Poste sin luz frente a plaza",
+            photoUri = ""
+        )
+        val tasks = repo.municipalTasksFlow.first()
+        assertTrue(tasks.any { it.title == "Falla alumbrado Av. Principal" })
+
+        repo.upsertSocialCampaign(
+            com.example.data.local.SocialCampaignEntity(
+                id = "camp_test_1",
+                nicheCode = BusinessNiche.RESTAURANT.code,
+                title = "Promo Nocturna 2x1",
+                message = "Pide por Pago Móvil hoy",
+                discountBadge = "2x1",
+                targetNetwork = "Instagram",
+                linkedProductId = burger.id,
+                isActive = true,
+                sharesCount = 0,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        assertTrue(repo.socialCampaignsFlow.first().any { it.id == "camp_test_1" })
+
+        val backupJson = repo.exportFullDatabaseJson()
+        assertTrue(backupJson.contains("socialCampaigns"))
+        assertTrue(backupJson.contains("camp_test_1"))
+        val restored = repo.importFullDatabaseJson(backupJson)
+        assertTrue(restored >= 45)
+
+        db.close()
+    }
 }

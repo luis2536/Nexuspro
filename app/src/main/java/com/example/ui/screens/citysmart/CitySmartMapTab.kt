@@ -35,8 +35,11 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SupervisorAccount
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,6 +80,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.local.MunicipalSectorEntity
 import com.example.data.local.MunicipalWorkerEntity
+import com.example.data.model.GovernmentLevel
+import com.example.data.model.VenezuelaMunicipality
+import com.example.data.model.VenezuelaState
+import com.example.data.model.VenezuelaTerritoryData
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
@@ -131,11 +138,31 @@ fun CitySmartMapTab(
         lat: Double,
         lng: Double
     ) -> Unit,
-    onSendSectorWhatsApp: (MunicipalSectorEntity) -> Unit
+    onSendSectorWhatsApp: (MunicipalSectorEntity) -> Unit,
+    activeAlertsCount: Int = 0,
+    topAlertTitle: String? = null,
+    sectorRiskMap: Map<String, String> = emptyMap(),
+    onOpenAlerts: () -> Unit = {},
+    activeGovLevel: String = "ALCALDE",
+    activeStateId: String = "miranda",
+    activeMunicipalityId: String = "chacao",
+    isProLicensed: Boolean = false,
+    onSelectTerritoryScope: (GovernmentLevel, VenezuelaState, VenezuelaMunicipality) -> Unit = { _, _, _ -> },
+    onRequestProLicense: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val activeSector = sectors.firstOrNull { it.id == selectedSectorId } ?: sectors.firstOrNull()
     val isMapsConfigured = remember { GeoTrackingUtils.isGoogleMapsKeyConfigured() }
+
+    var selectedLevel by remember(activeGovLevel) {
+        mutableStateOf(GovernmentLevel.fromCode(activeGovLevel))
+    }
+    var selectedState by remember(activeStateId) {
+        mutableStateOf(VenezuelaTerritoryData.findState(activeStateId))
+    }
+    var selectedMunicipality by remember(activeStateId, activeMunicipalityId) {
+        mutableStateOf(VenezuelaTerritoryData.findMunicipality(activeStateId, activeMunicipalityId))
+    }
 
     var hasLocationPermission by remember {
         mutableStateOf(
@@ -169,6 +196,166 @@ fun CitySmartMapTab(
             .fillMaxSize()
             .background(NexusBg)
     ) {
+        if (activeAlertsCount > 0) {
+            item {
+                Surface(
+                    onClick = onOpenAlerts,
+                    color = StatusDanger.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, StatusDanger.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth().testTag("map_active_alert_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "⚠ $activeAlertsCount Alarma(s): ${topAlertTitle ?: "Revisar Sala Situacional"}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = StatusDanger,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("VER", fontFamily = JetBrainsMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StatusDanger)
+                    }
+                }
+            }
+        }
+
+        // 0B. Territorio Venezuela & Nivel de Gobierno (Alcalde / Gobernador / Presidente)
+        item {
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.45f)),
+                modifier = Modifier.testTag("territory_scope_card")
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Public, null, tint = AccentCyan, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "Territorio Venezuela • ${selectedLevel.scopeTitle}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AccentCyan
+                            )
+                        }
+                        Text(
+                            text = "${VenezuelaTerritoryData.STATES.size} Estados",
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            color = NexusTextSecondary
+                        )
+                    }
+
+                    // Level selector
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GovernmentLevel.entries) { lvl ->
+                            val locked = lvl.requiresProLicense && !isProLicensed
+                            FilterChip(
+                                selected = selectedLevel == lvl,
+                                onClick = {
+                                    if (locked) {
+                                        onRequestProLicense("Nivel ${lvl.label} Venezuela")
+                                    } else {
+                                        selectedLevel = lvl
+                                    }
+                                },
+                                leadingIcon = if (locked) {
+                                    { Icon(Icons.Default.Lock, null, tint = AccentAmber, modifier = Modifier.size(13.dp)) }
+                                } else null,
+                                label = { Text(lvl.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AccentCyan.copy(alpha = 0.22f),
+                                    selectedLabelColor = AccentCyan
+                                )
+                            )
+                        }
+                    }
+
+                    // State selector (24 entidades)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(VenezuelaTerritoryData.STATES, key = { it.id }) { st ->
+                            FilterChip(
+                                selected = selectedState.id == st.id,
+                                onClick = {
+                                    selectedState = st
+                                    selectedMunicipality = st.municipalities.first()
+                                },
+                                label = { Text(st.name, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AccentEmerald.copy(alpha = 0.22f),
+                                    selectedLabelColor = AccentEmerald
+                                )
+                            )
+                        }
+                    }
+
+                    // Municipality selector
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(selectedState.municipalities, key = { it.id }) { mun ->
+                            FilterChip(
+                                selected = selectedMunicipality.id == mun.id,
+                                onClick = { selectedMunicipality = mun },
+                                label = { Text("Mun. ${mun.name}", fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AccentAmber.copy(alpha = 0.22f),
+                                    selectedLabelColor = AccentAmber
+                                )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (selectedLevel.requiresProLicense && !isProLicensed) {
+                                    onRequestProLicense("Nivel ${selectedLevel.label} Venezuela")
+                                } else {
+                                    onSelectTerritoryScope(selectedLevel, selectedState, selectedMunicipality)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = NexusBg),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("sync_territory_button")
+                        ) {
+                            Text("Sincronizar en Mapa", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                GeoTrackingUtils.launchExternalGoogleMaps(
+                                    context = context,
+                                    destLat = selectedMunicipality.lat,
+                                    destLng = selectedMunicipality.lng,
+                                    label = "${selectedMunicipality.name}, ${selectedState.name}"
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("open_territory_gmaps_button")
+                        ) {
+                            Icon(Icons.Default.Map, null, tint = AccentEmerald, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Google Maps", fontSize = 11.sp, color = AccentEmerald, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Sector Selector + Quick Action Bar
         item {
             Row(
@@ -309,6 +496,32 @@ fun CitySmartMapTab(
                             }
                         }
 
+                        Surface(
+                            onClick = {
+                                val lat = activeSector?.lat ?: selectedMunicipality.lat
+                                val lng = activeSector?.lng ?: selectedMunicipality.lng
+                                val label = activeSector?.name ?: "${selectedMunicipality.name}, ${selectedState.name}"
+                                GeoTrackingUtils.launchExternalGoogleMaps(context, lat, lng, label)
+                            },
+                            color = NexusBg.copy(alpha = 0.90f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, AccentCyan)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Default.Map, null, tint = AccentCyan, modifier = Modifier.size(13.dp))
+                                Text(
+                                    text = "Google Maps",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AccentCyan
+                                )
+                            }
+                        }
+
                         if (!hasLocationPermission) {
                             Surface(
                                 onClick = {
@@ -359,12 +572,13 @@ fun CitySmartMapTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val riskTag = sectorRiskMap[activeSector.id]
                                 Text(
-                                    text = "${activeSector.zoneCode} • CENTRAL SECTORIAL",
+                                    text = "${activeSector.zoneCode} • CENTRAL SECTORIAL${if (riskTag != null) " • RIESGO $riskTag" else ""}",
                                     fontFamily = JetBrainsMono,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = AccentCyan
+                                    color = if (riskTag == "CRÍTICO") StatusDanger else AccentCyan
                                 )
                                 Text(
                                     text = activeSector.name,
@@ -525,7 +739,7 @@ fun CitySmartMapTab(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Button(
                                 onClick = { editReportTarget = activeSector },
@@ -535,18 +749,34 @@ fun CitySmartMapTab(
                                     .weight(1f)
                                     .testTag("update_sector_report_button")
                             ) {
-                                Icon(Icons.Default.EditNote, null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.EditNote, null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Actualizar Reporte/Aseo", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Reporte/Aseo", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    GeoTrackingUtils.launchExternalGoogleMaps(
+                                        context = context,
+                                        destLat = activeSector.lat,
+                                        destLng = activeSector.lng,
+                                        label = "${activeSector.zoneCode} • ${activeSector.name}"
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("sector_open_google_maps_button")
+                            ) {
+                                Icon(Icons.Default.Map, null, modifier = Modifier.size(15.dp), tint = AccentCyan)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Mapa", fontSize = 11.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { onSendSectorWhatsApp(activeSector) },
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(0.8f)
+                                modifier = Modifier.weight(0.75f)
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, null, modifier = Modifier.size(15.dp), tint = StatusSuccess)
                                 Spacer(Modifier.width(4.dp))
-                                Text("WhatsApp Sup.", fontSize = 11.sp, color = StatusSuccess, fontWeight = FontWeight.Bold)
+                                Text("WA", fontSize = 11.sp, color = StatusSuccess, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -651,6 +881,7 @@ fun CitySmartMapTab(
             },
             confirmButton = {
                 Button(
+                    enabled = name.isNotBlank(),
                     onClick = {
                         val base = activeSector
                         val newLat = (base?.lat ?: 10.4880) + 0.012

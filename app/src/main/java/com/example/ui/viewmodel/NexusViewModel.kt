@@ -2,18 +2,26 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ai.CitySmartAiRepository
+import com.example.data.ai.MunicipalAiUiState
 import com.example.data.local.AppConfigEntity
 import com.example.data.local.AuthResult
 import com.example.data.local.CustomerEntity
 import com.example.data.local.DemoDataSeeder
 import com.example.data.local.InventoryItemEntity
+import com.example.data.local.MunicipalSectorEntity
+import com.example.data.local.MunicipalTaskEntity
+import com.example.data.local.MunicipalWorkerEntity
 import com.example.data.local.NexusOpsDatabase
 import com.example.data.local.NexusRepository
 import com.example.data.local.OperationOrderEntity
 import com.example.data.local.ProductEntity
 import com.example.data.local.ShiftEntity
+import com.example.data.local.SocialCampaignEntity
 import com.example.data.local.SupplyPurchaseEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.UserAccountEntity
@@ -27,11 +35,15 @@ import com.example.data.model.PaymentEntry
 import com.example.data.model.PaymentMethod
 import com.example.data.model.ShiftType
 import com.example.data.model.UserRole
+import com.example.data.model.VenezuelaBanksData
 import com.example.data.model.WebhookLogEntry
 import com.example.util.Formatters
 import com.example.util.ReportPrintHelper
 import com.example.util.WebhookClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +55,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -66,6 +79,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = NexusOpsDatabase.getInstance(application)
     private val repository = NexusRepository(db)
+    private val aiRepository = CitySmartAiRepository(application)
+    private var socialAiJob: Job? = null
 
     private val _selectedTab = MutableStateFlow(AppTab.POS)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
@@ -96,6 +111,9 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _socialAiState = MutableStateFlow<MunicipalAiUiState>(MunicipalAiUiState.Idle)
+    val socialAiState: StateFlow<MunicipalAiUiState> = _socialAiState.asStateFlow()
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
@@ -129,6 +147,10 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         cfg.activeUserId?.let { uid -> list.firstOrNull { it.id == uid } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val activeUserRole: StateFlow<UserRole> = activeUser
+        .map { user -> user?.let { UserRole.fromLabel(it.role) } ?: UserRole.CASHIER }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserRole.CASHIER)
+
     val activeShift: StateFlow<ShiftEntity?> = repository.activeShiftFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -141,6 +163,18 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
 
     val inventory: StateFlow<List<InventoryItemEntity>> = config
         .flatMapLatest { cfg -> repository.observeInventoryByNiche(cfg.activeNicheCode) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val socialCampaigns: StateFlow<List<SocialCampaignEntity>> = repository.socialCampaignsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val municipalSectors: StateFlow<List<MunicipalSectorEntity>> = repository.municipalSectorsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val municipalWorkers: StateFlow<List<MunicipalWorkerEntity>> = repository.municipalWorkersFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val municipalTasks: StateFlow<List<MunicipalTaskEntity>> = repository.municipalTasksFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val shiftTransactions: StateFlow<List<TransactionEntity>> = activeShift
@@ -206,7 +240,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             when (val res = repository.registerUser(fullName, email, companyName, role, niche, password)) {
                 is AuthResult.Success -> {
                     _operationMode.value = niche.defaultOperationMode
-                    _snackbarEvents.tryEmit("Bienvenido ${res.user.fullName} • Espacio ${res.user.companyName}")
+                    _snackbarEvents.tryEmit("Bienvenido ${res.user.fullName} • Rol ${res.user.role}")
                 }
                 is AuthResult.Error -> _authError.value = res.message
             }
@@ -251,6 +285,10 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setCitySmartOpen(open: Boolean) {
+        if (open && !activeUserRole.value.canAccessCitySmartFull) {
+            _snackbarEvents.tryEmit("Acceso restringido: solo Alcalde, Gobernador o Admin SaaS")
+            return
+        }
         _isCitySmartOpen.value = open
     }
 
@@ -306,6 +344,171 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun activateProLicense(code: String, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = repository.activateLicense(code)
+            if (ok) {
+                _snackbarEvents.tryEmit("Licencia Nexus Pro activada • Todos los módulos desbloqueados")
+            } else {
+                _snackbarEvents.tryEmit("Código de licencia inválido")
+            }
+            onResult(ok)
+        }
+    }
+
+    fun updateProductThumbnail(productId: String, uri: String) {
+        if (!activeUserRole.value.canSellPos) {
+            _snackbarEvents.tryEmit("Solo personal autorizado puede editar fotos del catálogo")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateProductThumbnail(productId, uri)
+            _snackbarEvents.tryEmit("Miniatura del producto actualizada")
+        }
+    }
+
+    fun saveMerchantBanking(bankCode: String, phone: String, documentId: String) {
+        val bank = VenezuelaBanksData.findByCode(bankCode)
+        viewModelScope.launch {
+            val current = config.value
+            repository.updateConfig(
+                current.copy(
+                    merchantBankCode = bank.code,
+                    merchantBankName = bank.shortName,
+                    merchantPagoMovilPhone = phone.trim().ifBlank { current.merchantPagoMovilPhone },
+                    merchantDocumentId = documentId.trim().ifBlank { current.merchantDocumentId }
+                )
+            )
+            _snackbarEvents.tryEmit("Pago Móvil configurado: ${bank.code} ${bank.shortName}")
+        }
+    }
+
+    fun saveSocialHandles(
+        whatsapp: String,
+        instagram: String,
+        tiktok: String,
+        facebook: String,
+        telegram: String
+    ) {
+        viewModelScope.launch {
+            val current = config.value
+            repository.updateConfig(
+                current.copy(
+                    whatsappHandle = whatsapp.trim(),
+                    instagramHandle = instagram.trim(),
+                    tiktokHandle = tiktok.trim(),
+                    facebookPage = facebook.trim(),
+                    telegramChannel = telegram.trim()
+                )
+            )
+            _snackbarEvents.tryEmit("Canales de redes sociales guardados")
+        }
+    }
+
+    fun upsertSocialCampaign(
+        title: String,
+        message: String,
+        discountBadge: String,
+        targetNetwork: String,
+        linkedProductId: String = ""
+    ) {
+        if (title.isBlank() || message.isBlank()) return
+        viewModelScope.launch {
+            val campaign = SocialCampaignEntity(
+                id = "camp_${UUID.randomUUID().toString().take(8)}",
+                nicheCode = config.value.activeNicheCode,
+                title = title.trim(),
+                message = message.trim(),
+                discountBadge = discountBadge.trim().ifBlank { "PROMO" },
+                targetNetwork = targetNetwork,
+                linkedProductId = linkedProductId,
+                isActive = true,
+                sharesCount = 0,
+                createdAt = System.currentTimeMillis()
+            )
+            repository.upsertSocialCampaign(campaign)
+            _snackbarEvents.tryEmit("Campaña '$title' publicada para $targetNetwork y Portal Cliente")
+        }
+    }
+
+    fun toggleSocialCampaign(campaign: SocialCampaignEntity) {
+        viewModelScope.launch {
+            repository.upsertSocialCampaign(campaign.copy(isActive = !campaign.isActive))
+        }
+    }
+
+    fun deleteSocialCampaign(campaignId: String) {
+        viewModelScope.launch {
+            repository.deleteSocialCampaign(campaignId)
+            _snackbarEvents.tryEmit("Campaña eliminada")
+        }
+    }
+
+    fun shareSocialCampaign(context: Context, campaign: SocialCampaignEntity) {
+        val cfg = config.value
+        val text = buildString {
+            appendLine("🔥 *${campaign.title}* [${campaign.discountBadge}]")
+            appendLine(campaign.message)
+            appendLine()
+            appendLine("🏬 ${cfg.businessName} • Tasa: ${String.format(Locale.US, "%.2f", cfg.exchangeRateBs)} Bs/$")
+            if (cfg.instagramHandle.isNotBlank()) appendLine("IG: ${cfg.instagramHandle}")
+            if (cfg.whatsappHandle.isNotBlank()) appendLine("Pedidos WA: https://wa.me/${cfg.whatsappHandle.filter { it.isDigit() }}")
+        }.trim()
+
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, campaign.title)
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(sendIntent, "Publicar en ${campaign.targetNetwork}").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(chooser)
+        }.onFailure {
+            _snackbarEvents.tryEmit("No hay aplicación disponible para compartir")
+        }
+        viewModelScope.launch {
+            repository.incrementCampaignShares(campaign)
+        }
+    }
+
+    fun generateSocialCopyWithAi(productName: String, offerDetails: String, network: String) {
+        socialAiJob?.cancel()
+        socialAiJob = viewModelScope.launch {
+            val agentTitle = "Copywriter IA ($network)"
+            _socialAiState.value = MunicipalAiUiState.Loading(agentTitle)
+            try {
+                var finalOutput = ""
+                aiRepository.streamSocialPromoCopy(
+                    businessName = config.value.businessName,
+                    productName = productName.ifBlank { "Catálogo General" },
+                    offerDetails = offerDetails.ifBlank { "Promoción especial de hoy con Pago Móvil" },
+                    network = network,
+                    exchangeRateBs = config.value.exchangeRateBs
+                ).collect { partial ->
+                    finalOutput = partial
+                    _socialAiState.value = MunicipalAiUiState.Streaming(agentTitle, partial)
+                }
+                _socialAiState.value = MunicipalAiUiState.Success(agentTitle, finalOutput)
+            } catch (e: TimeoutCancellationException) {
+                Log.e("NexusVM", "Social AI timed out", e)
+                _socialAiState.value = MunicipalAiUiState.Error("El generador IA superó 60s. Intenta de nuevo.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("NexusVM", "Social AI failed", e)
+                _socialAiState.value = MunicipalAiUiState.Error(e.localizedMessage ?: "Error ejecutando Copywriter IA")
+            }
+        }
+    }
+
+    fun clearSocialAiState() {
+        socialAiJob?.cancel()
+        _socialAiState.value = MunicipalAiUiState.Idle
+    }
+
     fun addToCart(product: ProductEntity) {
         val current = _cartItems.value.toMutableList()
         val idx = current.indexOfFirst { it.productId == product.id }
@@ -323,7 +526,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                     quantity = 1,
                     recipe = JsonCodec.decodeRecipe(product.recipeJson),
                     requiresOperationsPipeline = product.requiresOperationsPipeline,
-                    isServiceOrder = product.isServiceOrder
+                    isServiceOrder = product.isServiceOrder,
+                    thumbnailUri = product.thumbnailUri
                 )
             )
         }
@@ -403,12 +607,101 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             _lastCompletedTx.value = tx
             _snackbarEvents.tryEmit("Venta ${tx.ticketNumber} registrada • Stock descontado")
 
-            // Asynchronous non-blocking webhook dispatch if configured
             if (cfg.webhookUrl.isNotBlank()) {
                 val res = WebhookClient.sendSaleWebhook(cfg.webhookUrl, cfg.businessName, tx)
                 repository.markTransactionSynced(tx.id, res.success)
                 prependWebhookLog("VENTA ${tx.ticketNumber}", cfg.webhookUrl, res.statusCode, res.success, res.message)
             }
+        }
+    }
+
+    fun submitClientPortalOrder(
+        payment: PaymentEntry,
+        deliveryAddress: String,
+        deliveryLat: Double,
+        deliveryLng: Double
+    ) {
+        val user = activeUser.value ?: return
+        val items = _cartItems.value
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val tx = repository.submitClientPortalOrder(
+                clientUser = user,
+                cartItems = items,
+                payment = payment,
+                deliveryAddress = deliveryAddress,
+                deliveryLat = deliveryLat,
+                deliveryLng = deliveryLng
+            )
+            _cartItems.value = emptyList()
+            _lastCompletedTx.value = tx
+            _snackbarEvents.tryEmit("Pedido ${tx.ticketNumber} enviado a despacho")
+        }
+    }
+
+    fun submitRestrictedFieldFaultReport(
+        category: String,
+        sector: MunicipalSectorEntity,
+        title: String,
+        description: String,
+        photoUri: String = ""
+    ) {
+        if (title.isBlank()) return
+        val user = activeUser.value ?: return
+        viewModelScope.launch {
+            repository.submitRestrictedFieldFaultReport(
+                reporterName = user.fullName,
+                reporterRole = user.role,
+                sector = sector,
+                category = category,
+                title = title,
+                description = description,
+                photoUri = photoUri
+            )
+            _snackbarEvents.tryEmit("Reporte '$title' enviado a Sala Situacional (${sector.zoneCode})")
+        }
+    }
+
+    fun updateWorkerSelfCheckIn(
+        worker: MunicipalWorkerEntity,
+        newStatus: String,
+        additionalHours: Double,
+        lat: Double,
+        lng: Double,
+        note: String
+    ) {
+        viewModelScope.launch {
+            repository.upsertMunicipalWorker(
+                worker.copy(
+                    workStatus = newStatus,
+                    hoursWorkedPeriod = (worker.hoursWorkedPeriod + additionalHours).coerceAtLeast(0.0),
+                    lat = lat,
+                    lng = lng,
+                    lastCheckInAt = System.currentTimeMillis(),
+                    lastNote = note.trim().ifBlank { worker.lastNote }
+                )
+            )
+            _snackbarEvents.tryEmit("Check-In actualizado: $newStatus (+${String.format(Locale.US, "%.1f", additionalHours)}h)")
+        }
+    }
+
+    fun updateWorkerTaskProgress(
+        task: MunicipalTaskEntity,
+        nextStatus: String,
+        progressPct: Int,
+        additionalHours: Double,
+        photoUri: String
+    ) {
+        viewModelScope.launch {
+            repository.upsertMunicipalTask(
+                task.copy(
+                    status = nextStatus,
+                    progressPct = progressPct.coerceIn(0, 100),
+                    hoursLogged = (task.hoursLogged + additionalHours).coerceAtLeast(0.0),
+                    photoUri = photoUri.ifBlank { task.photoUri }
+                )
+            )
+            _snackbarEvents.tryEmit("Avance actualizado: ${task.title} ($progressPct%)")
         }
     }
 
@@ -668,6 +961,10 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun exportJsonBackup(): String = repository.exportFullDatabaseJson()
 
     fun importJsonBackup(rawJson: String) {
+        if (!activeUserRole.value.canManageDatabase) {
+            _snackbarEvents.tryEmit("Acceso denegado: solo Admin o Alcalde puede restaurar la BD")
+            return
+        }
         viewModelScope.launch {
             runCatching {
                 repository.importFullDatabaseJson(rawJson)
@@ -681,6 +978,10 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetDemoData() {
+        if (!activeUserRole.value.canManageDatabase) {
+            _snackbarEvents.tryEmit("Acceso denegado: solo Admin o Alcalde puede resetear la BD")
+            return
+        }
         viewModelScope.launch {
             repository.resetDemoKeepingEverythingClean()
             _cartItems.value = emptyList()
@@ -690,6 +991,10 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun wipeAllData() {
+        if (!activeUserRole.value.canManageDatabase) {
+            _snackbarEvents.tryEmit("Acceso denegado: solo Admin o Alcalde puede borrar la BD")
+            return
+        }
         viewModelScope.launch {
             repository.wipeAllDataCompletely()
             _cartItems.value = emptyList()

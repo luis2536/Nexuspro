@@ -9,10 +9,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Hub
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Inventory
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.PointOfSale
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,16 +59,20 @@ import com.example.data.model.BusinessNiche
 import com.example.ui.components.CheckoutMultipagoSheet
 import com.example.ui.components.CloseShiftAuditDialog
 import com.example.ui.components.ExchangeRateDialog
+import com.example.ui.components.LicenseGateDialog
 import com.example.ui.components.NicheSwitcherDialog
 import com.example.ui.components.PostSaleReceiptDialog
+import com.example.ui.components.SocialHubSection
 import com.example.ui.components.TopOperationalHeader
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.ClientPortalScreen
 import com.example.ui.screens.ConnectionsScreen
 import com.example.ui.screens.OperationsScreen
 import com.example.ui.screens.PosScreen
 import com.example.ui.screens.ReconciliationScreen
 import com.example.ui.screens.ShiftOpeningScreen
 import com.example.ui.screens.StockScreen
+import com.example.ui.screens.WorkerFieldScreen
 import com.example.ui.screens.citysmart.CitySmartScreen
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusCard
@@ -98,6 +108,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
     val config by vm.config.collectAsStateWithLifecycle()
     val users by vm.users.collectAsStateWithLifecycle()
     val activeUser by vm.activeUser.collectAsStateWithLifecycle()
+    val activeUserRole by vm.activeUserRole.collectAsStateWithLifecycle()
     val authError by vm.authError.collectAsStateWithLifecycle()
     val activeShift by vm.activeShift.collectAsStateWithLifecycle()
     val liveClock by vm.liveClockText.collectAsStateWithLifecycle()
@@ -117,6 +128,11 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
     val financialSummary by vm.financialSummary.collectAsStateWithLifecycle()
     val lastCompletedTx by vm.lastCompletedTx.collectAsStateWithLifecycle()
     val webhookLogs by vm.webhookLogs.collectAsStateWithLifecycle()
+    val socialCampaigns by vm.socialCampaigns.collectAsStateWithLifecycle()
+    val socialAiState by vm.socialAiState.collectAsStateWithLifecycle()
+    val municipalSectors by vm.municipalSectors.collectAsStateWithLifecycle()
+    val municipalWorkers by vm.municipalWorkers.collectAsStateWithLifecycle()
+    val municipalTasks by vm.municipalTasks.collectAsStateWithLifecycle()
 
     val currentNiche = BusinessNiche.fromCode(config.activeNicheCode)
     val accentColor = currentNiche.accentColor
@@ -125,6 +141,8 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
     var showRateEditor by remember { mutableStateOf(false) }
     var showCloseShiftDialog by remember { mutableStateOf(false) }
     var showCheckoutSheet by remember { mutableStateOf(false) }
+    var showSocialHubDialog by remember { mutableStateOf(false) }
+    var licenseDialogFeature by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         vm.snackbarEvents.collect { msg ->
@@ -199,8 +217,40 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 onRegister = vm::registerUser,
                 onQuickLogin = vm::quickLoginUser
             )
+        } else if (activeUserRole.isClientPortalOnly) {
+            ClientPortalScreen(
+                config = config,
+                activeUser = activeUser!!,
+                products = products,
+                campaigns = socialCampaigns,
+                customers = customers,
+                sectors = municipalSectors,
+                cartItems = cartItems,
+                lastCompletedTx = lastCompletedTx,
+                accentColor = accentColor,
+                snackbarHostState = snackbarHostState,
+                onLogout = vm::logoutUser,
+                onAddToCart = vm::addToCart,
+                onClearCart = vm::clearCart,
+                onSubmitOrder = vm::submitClientPortalOrder,
+                onDismissOrderReceipt = vm::dismissCompletedTxDialog,
+                onSubmitFaultReport = vm::submitRestrictedFieldFaultReport
+            )
+        } else if (activeUserRole.isFieldOnly) {
+            WorkerFieldScreen(
+                activeUser = activeUser!!,
+                liveClockText = liveClock,
+                sectors = municipalSectors,
+                workers = municipalWorkers,
+                tasks = municipalTasks,
+                snackbarHostState = snackbarHostState,
+                onLogout = vm::logoutUser,
+                onWorkerCheckIn = vm::updateWorkerSelfCheckIn,
+                onUpdateTaskProgress = vm::updateWorkerTaskProgress,
+                onSubmitFaultReport = vm::submitRestrictedFieldFaultReport
+            )
         } else if (activeShift == null) {
-            // Mandatory Shift Opening Gate
+            // Mandatory Shift Opening Gate (only for POS / Admin / Mayor roles)
             ShiftOpeningScreen(
                 config = config,
                 activeUser = activeUser,
@@ -209,9 +259,10 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 onOpenShift = { shiftType, operator, cashUsd, cashBs, rate, niche ->
                     vm.openShift(shiftType, operator, cashUsd, cashBs, rate, niche)
                 },
-                onOpenCitySmartPilot = { vm.setCitySmartOpen(true) }
+                onOpenCitySmartPilot = { vm.setCitySmartOpen(true) },
+                showCitySmartButton = activeUserRole.canAccessCitySmartFull
             )
-        } else if (isCitySmartOpen) {
+        } else if (isCitySmartOpen && activeUserRole.canAccessCitySmartFull) {
             CitySmartScreen(
                 onExitCitySmart = { vm.setCitySmartOpen(false) }
             )
@@ -236,7 +287,8 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                         onOpenNicheSwitcher = { showNicheSwitcher = true },
                         onOpenRateEditor = { showRateEditor = true },
                         onOpenCloseShift = { showCloseShiftDialog = true },
-                        onOpenCitySmart = { vm.setCitySmartOpen(true) }
+                        onOpenCitySmart = { vm.setCitySmartOpen(true) },
+                        showCitySmartButton = activeUserRole.canAccessCitySmartFull
                     )
                 },
                 bottomBar = {
@@ -261,9 +313,10 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                                 label = {
                                     Text(
                                         text = tab.label,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
@@ -301,7 +354,10 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                             onAddCustomer = vm::addOrUpdateCustomer,
                             onAddToCart = vm::addToCart,
                             onClearCart = vm::clearCart,
-                            onOpenCheckout = { showCheckoutSheet = true }
+                            onOpenCheckout = { showCheckoutSheet = true },
+                            onUpdateProductThumbnail = vm::updateProductThumbnail,
+                            canEditThumbnails = activeUserRole.canSellPos,
+                            onOpenSocialHub = { showSocialHubDialog = true }
                         )
 
                         AppTab.STOCK -> StockScreen(
@@ -357,7 +413,20 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                             },
                             onResetDemo = vm::resetDemoData,
                             onWipeAll = vm::wipeAllData,
-                            onOpenCitySmart = { vm.setCitySmartOpen(true) }
+                            onOpenCitySmart = { vm.setCitySmartOpen(true) },
+                            activeRole = activeUserRole,
+                            socialCampaigns = socialCampaigns,
+                            products = products,
+                            socialAiState = socialAiState,
+                            onSaveMerchantBanking = vm::saveMerchantBanking,
+                            onSaveSocialHandles = vm::saveSocialHandles,
+                            onUpsertSocialCampaign = vm::upsertSocialCampaign,
+                            onToggleSocialCampaign = vm::toggleSocialCampaign,
+                            onDeleteSocialCampaign = vm::deleteSocialCampaign,
+                            onShareSocialCampaign = { campaign -> vm.shareSocialCampaign(context, campaign) },
+                            onGenerateSocialAiCopy = vm::generateSocialCopyWithAi,
+                            onClearSocialAiState = vm::clearSocialAiState,
+                            onRequireProLicense = { feat -> licenseDialogFeature = feat }
                         )
                     }
                 }
@@ -409,18 +478,65 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 onConfirmSale = { payments, discountUsd, delivery, addr, lat, lng, redeem ->
                     vm.completeSale(payments, discountUsd, delivery, addr, lat, lng, redeem)
                 },
-                onDismiss = { showCheckoutSheet = false }
+                onDismiss = { showCheckoutSheet = false },
+                config = config
             )
         }
 
-        lastCompletedTx?.let { completedTx ->
-            PostSaleReceiptDialog(
-                transaction = completedTx,
-                accentColor = accentColor,
-                onSendWhatsApp = { vm.sendTransactionWhatsApp(context, completedTx) },
-                onPrintThermal = { vm.printThermalTransaction(context, completedTx) },
-                onDismiss = vm::dismissCompletedTxDialog
+        if (showSocialHubDialog) {
+            AlertDialog(
+                onDismissRequest = { showSocialHubDialog = false },
+                containerColor = NexusBg,
+                title = { Text("Redes Sociales & Promos", color = NexusTextPrimary) },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        SocialHubSection(
+                            config = config,
+                            campaigns = socialCampaigns,
+                            products = products,
+                            socialAiState = socialAiState,
+                            accentColor = accentColor,
+                            onSaveHandles = vm::saveSocialHandles,
+                            onCreateCampaign = vm::upsertSocialCampaign,
+                            onToggleCampaign = vm::toggleSocialCampaign,
+                            onDeleteCampaign = vm::deleteSocialCampaign,
+                            onShareCampaign = { campaign -> vm.shareSocialCampaign(context, campaign) },
+                            onGenerateAiCopy = vm::generateSocialCopyWithAi,
+                            onClearAiState = vm::clearSocialAiState,
+                            onRequireProLicense = { feat -> licenseDialogFeature = feat }
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showSocialHubDialog = false }) {
+                        Text("Cerrar", color = accentColor, fontWeight = FontWeight.Bold)
+                    }
+                }
             )
+        }
+
+        licenseDialogFeature?.let { feature ->
+            LicenseGateDialog(
+                featureName = feature,
+                onActivate = vm::activateProLicense,
+                onDismiss = { licenseDialogFeature = null }
+            )
+        }
+
+        if (!activeUserRole.isClientPortalOnly) {
+            lastCompletedTx?.let { completedTx ->
+                PostSaleReceiptDialog(
+                    transaction = completedTx,
+                    accentColor = accentColor,
+                    onSendWhatsApp = { vm.sendTransactionWhatsApp(context, completedTx) },
+                    onPrintThermal = { vm.printThermalTransaction(context, completedTx) },
+                    onDismiss = vm::dismissCompletedTxDialog
+                )
+            }
         }
     }
 }

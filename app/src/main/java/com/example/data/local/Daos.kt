@@ -108,6 +108,9 @@ interface ProductDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(product: ProductEntity)
 
+    @Query("UPDATE products SET thumbnailUri = :uri WHERE id = :productId")
+    suspend fun updateThumbnail(productId: String, uri: String)
+
     @Query("DELETE FROM products")
     suspend fun clearAll()
 }
@@ -283,5 +286,101 @@ interface MunicipalWarehouseDao {
     suspend fun insertAll(items: List<MunicipalWarehouseEntity>)
 
     @Query("DELETE FROM municipal_warehouse")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalDepartmentDao {
+    @Query("SELECT * FROM municipal_departments ORDER BY code ASC")
+    fun observeAll(): Flow<List<MunicipalDepartmentEntity>>
+
+    @Query("SELECT * FROM municipal_departments ORDER BY code ASC")
+    suspend fun getAllOnce(): List<MunicipalDepartmentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(department: MunicipalDepartmentEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(departments: List<MunicipalDepartmentEntity>)
+
+    @Query("DELETE FROM municipal_departments")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalTreasuryDao {
+    @Query("SELECT * FROM municipal_treasury ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<MunicipalTreasuryEntryEntity>>
+
+    @Query("SELECT * FROM municipal_treasury ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<MunicipalTreasuryEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: MunicipalTreasuryEntryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<MunicipalTreasuryEntryEntity>)
+
+    @Query("DELETE FROM municipal_treasury")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalOrdinanceDao {
+    @Query("SELECT * FROM municipal_ordinances ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<MunicipalOrdinanceEntity>>
+
+    @Query("SELECT * FROM municipal_ordinances ORDER BY updatedAt DESC")
+    suspend fun getAllOnce(): List<MunicipalOrdinanceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(ordinance: MunicipalOrdinanceEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(ordinances: List<MunicipalOrdinanceEntity>)
+
+    @Query("DELETE FROM municipal_ordinances")
+    suspend fun clearAll()
+}
+
+@Dao
+interface MunicipalAlertDao {
+    @Query("SELECT * FROM municipal_alerts ORDER BY isAcknowledged ASC, createdAt DESC")
+    fun observeAll(): Flow<List<MunicipalAlertEntity>>
+
+    @Query("SELECT * FROM municipal_alerts ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<MunicipalAlertEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(alert: MunicipalAlertEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(alerts: List<MunicipalAlertEntity>)
+
+    @Query("UPDATE municipal_alerts SET isAcknowledged = :ack WHERE id = :id")
+    suspend fun setAcknowledged(id: String, ack: Boolean)
+
+    @Query("DELETE FROM municipal_alerts")
+    suspend fun clearAll()
+}
+
+@Dao
+interface SocialCampaignDao {
+    @Query("SELECT * FROM social_campaigns ORDER BY isActive DESC, createdAt DESC")
+    fun observeAll(): Flow<List<SocialCampaignEntity>>
+
+    @Query("SELECT * FROM social_campaigns ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<SocialCampaignEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(campaign: SocialCampaignEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(campaigns: List<SocialCampaignEntity>)
+
+    @Query("DELETE FROM social_campaigns WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM social_campaigns")
     suspend fun clearAll()
 }
