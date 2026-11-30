@@ -5,9 +5,8 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,20 +30,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.SupervisorAccount
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -67,14 +74,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -84,9 +89,13 @@ import com.example.data.model.GovernmentLevel
 import com.example.data.model.VenezuelaMunicipality
 import com.example.data.model.VenezuelaState
 import com.example.data.model.VenezuelaTerritoryData
+import com.example.ui.components.GeoMapDisplayMode
+import com.example.ui.components.LiveInteractiveGeoMap
+import com.example.ui.components.SectorMiniatureMapCard
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusBorder
@@ -98,18 +107,6 @@ import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
 import com.example.util.Formatters
 import com.example.util.GeoTrackingUtils
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MapStyleOptions
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.delay
 
 @Composable
@@ -146,7 +143,10 @@ fun CitySmartMapTab(
     activeGovLevel: String = "ALCALDE",
     activeStateId: String = "miranda",
     activeMunicipalityId: String = "chacao",
-    isProLicensed: Boolean = false,
+    isProLicensed: Boolean = true,
+    centralSyncStatus: String = "Listo • Room local + Servidor Central",
+    isSyncingCentral: Boolean = false,
+    onSyncCentralServer: () -> Unit = {},
     onSelectTerritoryScope: (GovernmentLevel, VenezuelaState, VenezuelaMunicipality) -> Unit = { _, _, _ -> },
     onRequestProLicense: (String) -> Unit = {}
 ) {
@@ -163,6 +163,9 @@ fun CitySmartMapTab(
     var selectedMunicipality by remember(activeStateId, activeMunicipalityId) {
         mutableStateOf(VenezuelaTerritoryData.findMunicipality(activeStateId, activeMunicipalityId))
     }
+    var stateDropdownExpanded by remember { mutableStateOf(false) }
+    var municipalityDropdownExpanded by remember { mutableStateOf(false) }
+    var mapDisplayMode by remember { mutableStateOf(GeoMapDisplayMode.LIVE_MAP) }
 
     var hasLocationPermission by remember {
         mutableStateOf(
@@ -188,6 +191,13 @@ fun CitySmartMapTab(
             truckPhase = (truckPhase + 0.06f) % 1.0f
         }
     }
+
+    // Consolidated territory stats across sectors
+    val totalActiveWorkers = sectors.sumOf { it.activeWorkersNow }
+    val totalWorks = sectors.sumOf { it.activeWorksCount }
+    val totalFaults = sectors.sumOf { it.openFaultsCount }
+    val totalCensus = sectors.sumOf { it.householdsCensused }
+    val avgWastePct = if (sectors.isEmpty()) 0 else sectors.sumOf { it.wasteProgressPct } / sectors.size
 
     LazyColumn(
         contentPadding = PaddingValues(12.dp),
@@ -223,7 +233,7 @@ fun CitySmartMapTab(
             }
         }
 
-        // 0B. Territorio Venezuela & Nivel de Gobierno (Alcalde / Gobernador / Presidente)
+        // 0B. Validated Territory Selector (Level -> Estado Dropdown -> Municipio Dropdown -> Validar)
         item {
             Surface(
                 color = NexusCard,
@@ -243,7 +253,7 @@ fun CitySmartMapTab(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Default.Public, null, tint = AccentCyan, modifier = Modifier.size(16.dp))
                             Text(
-                                text = "Territorio Venezuela • ${selectedLevel.scopeTitle}",
+                                text = "Jurisdicción Venezuela • ${selectedLevel.scopeTitle}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = AccentCyan
@@ -257,22 +267,12 @@ fun CitySmartMapTab(
                         )
                     }
 
-                    // Level selector
+                    // Government Level Selector (All Unlocked)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(GovernmentLevel.entries) { lvl ->
-                            val locked = lvl.requiresProLicense && !isProLicensed
                             FilterChip(
                                 selected = selectedLevel == lvl,
-                                onClick = {
-                                    if (locked) {
-                                        onRequestProLicense("Nivel ${lvl.label} Venezuela")
-                                    } else {
-                                        selectedLevel = lvl
-                                    }
-                                },
-                                leadingIcon = if (locked) {
-                                    { Icon(Icons.Default.Lock, null, tint = AccentAmber, modifier = Modifier.size(13.dp)) }
-                                } else null,
+                                onClick = { selectedLevel = lvl },
                                 label = { Text(lvl.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = AccentCyan.copy(alpha = 0.22f),
@@ -282,36 +282,116 @@ fun CitySmartMapTab(
                         }
                     }
 
-                    // State selector (24 entidades)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(VenezuelaTerritoryData.STATES, key = { it.id }) { st ->
-                            FilterChip(
-                                selected = selectedState.id == st.id,
-                                onClick = {
-                                    selectedState = st
-                                    selectedMunicipality = st.municipalities.first()
-                                },
-                                label = { Text(st.name, fontSize = 10.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentEmerald.copy(alpha = 0.22f),
-                                    selectedLabelColor = AccentEmerald
-                                )
-                            )
+                    // Step 1 & 2 Validated Dropdowns (Estado -> Municipio)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            Surface(
+                                color = NexusCardElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { stateDropdownExpanded = true }
+                                    .testTag("state_dropdown_trigger")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("1. Estado", fontSize = 9.sp, color = AccentEmerald, fontFamily = JetBrainsMono)
+                                        Text(
+                                            selectedState.name,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NexusTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(Icons.Default.ArrowDropDown, "Elegir Estado", tint = AccentEmerald)
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = stateDropdownExpanded,
+                                onDismissRequest = { stateDropdownExpanded = false },
+                                modifier = Modifier.heightIn(max = 320.dp).background(NexusCard)
+                            ) {
+                                VenezuelaTerritoryData.STATES.forEach { st ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "${st.name} (${st.municipalities.size} mun.)",
+                                                fontSize = 12.sp,
+                                                color = if (st.id == selectedState.id) AccentEmerald else NexusTextPrimary,
+                                                fontWeight = if (st.id == selectedState.id) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedState = st
+                                            selectedMunicipality = st.municipalities.first()
+                                            stateDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    // Municipality selector
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(selectedState.municipalities, key = { it.id }) { mun ->
-                            FilterChip(
-                                selected = selectedMunicipality.id == mun.id,
-                                onClick = { selectedMunicipality = mun },
-                                label = { Text("Mun. ${mun.name}", fontSize = 10.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentAmber.copy(alpha = 0.22f),
-                                    selectedLabelColor = AccentAmber
-                                )
-                            )
+                        Box(modifier = Modifier.weight(1f)) {
+                            Surface(
+                                color = NexusCardElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { municipalityDropdownExpanded = true }
+                                    .testTag("municipality_dropdown_trigger")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("2. Municipio", fontSize = 9.sp, color = AccentAmber, fontFamily = JetBrainsMono)
+                                        Text(
+                                            selectedMunicipality.name,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NexusTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(Icons.Default.ArrowDropDown, "Elegir Municipio", tint = AccentAmber)
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = municipalityDropdownExpanded,
+                                onDismissRequest = { municipalityDropdownExpanded = false },
+                                modifier = Modifier.heightIn(max = 300.dp).background(NexusCard)
+                            ) {
+                                selectedState.municipalities.forEach { mun ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "Mun. ${mun.name}",
+                                                fontSize = 12.sp,
+                                                color = if (mun.id == selectedMunicipality.id) AccentAmber else NexusTextPrimary,
+                                                fontWeight = if (mun.id == selectedMunicipality.id) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedMunicipality = mun
+                                            municipalityDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -321,19 +401,17 @@ fun CitySmartMapTab(
                     ) {
                         Button(
                             onClick = {
-                                if (selectedLevel.requiresProLicense && !isProLicensed) {
-                                    onRequestProLicense("Nivel ${selectedLevel.label} Venezuela")
-                                } else {
-                                    onSelectTerritoryScope(selectedLevel, selectedState, selectedMunicipality)
-                                }
+                                onSelectTerritoryScope(selectedLevel, selectedState, selectedMunicipality)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = NexusBg),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.2f)
                                 .testTag("sync_territory_button")
                         ) {
-                            Text("Sincronizar en Mapa", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Verified, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Validar y Sectorizar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = {
@@ -356,7 +434,67 @@ fun CitySmartMapTab(
             }
         }
 
-        // 1. Sector Selector + Quick Action Bar
+        // 0C. Central Server Sync Card (Admin <-> Workers Live Telemetry)
+        item {
+            Surface(
+                color = NexusCardElevated,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SERVIDOR CENTRAL • ${workers.count { it.workStatus == "EN_CAMPO" || it.workStatus == "EN_RUTA" }}/${workers.size} Trabajadores GPS",
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentViolet
+                        )
+                        Text(
+                            text = centralSyncStatus,
+                            fontSize = 10.sp,
+                            color = NexusTextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = onSyncCentralServer,
+                        enabled = !isSyncingCentral,
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("central_server_sync_button")
+                    ) {
+                        Icon(Icons.Default.CloudSync, null, tint = AccentViolet, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (isSyncingCentral) "Sync..." else "Sincronizar", fontSize = 10.sp, color = AccentViolet, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // 0D. Consolidated Territory KPIs
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MiniSectorMetric("Sectores", "${sectors.size}", AccentCyan, Modifier.weight(1f))
+                MiniSectorMetric("Personal", "$totalActiveWorkers", AccentEmerald, Modifier.weight(1f))
+                MiniSectorMetric("Aseo Avg", "$avgWastePct%", if (avgWastePct >= 75) StatusSuccess else AccentAmber, Modifier.weight(1f))
+                MiniSectorMetric("Obras/Fallas", "$totalWorks/$totalFaults", if (totalFaults > 5) StatusDanger else AccentAmber, Modifier.weight(1f))
+                MiniSectorMetric("Censo", "$totalCensus", AccentViolet, Modifier.weight(1f))
+            }
+        }
+
+        // 1. Live Map Header + Display Mode Switcher
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -364,54 +502,37 @@ fun CitySmartMapTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Mapa Municipal por Sectores (${sectors.size})",
+                    text = "Mapa en Vivo (${selectedMunicipality.name})",
                     style = MaterialTheme.typography.titleSmall,
                     color = NexusTextPrimary,
                     fontWeight = FontWeight.Bold
                 )
-                OutlinedButton(
-                    onClick = { showNewSectorDialog = true },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .height(36.dp)
-                        .testTag("add_sector_button")
-                ) {
-                    Icon(Icons.Default.AddLocationAlt, null, modifier = Modifier.size(15.dp), tint = AccentCyan)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Nuevo Sector", fontSize = 11.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        if (sectors.isNotEmpty()) {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(sectors, key = { it.id }) { sec ->
-                        val isSel = sec.id == activeSector?.id
-                        FilterChip(
-                            selected = isSel,
-                            onClick = { onSelectSector(sec.id) },
-                            label = {
-                                Text(
-                                    "${sec.zoneCode} • ${sec.name.substringBefore("•").trim()}",
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AccentCyan.copy(alpha = 0.22f),
-                                selectedLabelColor = AccentCyan,
-                                containerColor = NexusCard,
-                                labelColor = NexusTextSecondary
-                            )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = mapDisplayMode == GeoMapDisplayMode.LIVE_MAP,
+                        onClick = { mapDisplayMode = GeoMapDisplayMode.LIVE_MAP },
+                        leadingIcon = { Icon(Icons.Default.SatelliteAlt, null, modifier = Modifier.size(13.dp)) },
+                        label = { Text(if (isMapsConfigured) "GMaps" else "Mapa Live", fontSize = 10.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = AccentCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = AccentCyan
                         )
-                    }
+                    )
+                    FilterChip(
+                        selected = mapDisplayMode == GeoMapDisplayMode.TACTICAL_RADAR,
+                        onClick = { mapDisplayMode = GeoMapDisplayMode.TACTICAL_RADAR },
+                        leadingIcon = { Icon(Icons.Default.Radar, null, modifier = Modifier.size(13.dp)) },
+                        label = { Text("Radar", fontSize = 10.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = AccentEmerald.copy(alpha = 0.22f),
+                            selectedLabelColor = AccentEmerald
+                        )
+                    )
                 }
             }
         }
 
-        // 2. Interactive Municipal Map (Google Maps SDK or Tactical Municipal Map)
+        // 2. Interactive Municipal Map (Google Maps SDK / OSM Street Live WebView / Radar Táctico)
         item {
             Surface(
                 color = NexusCard,
@@ -419,32 +540,23 @@ fun CitySmartMapTab(
                 border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(250.dp)
+                    .height(275.dp)
                     .testTag("city_smart_map_viewport")
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (isMapsConfigured) {
-                        MunicipalGoogleMapView(
-                            sectors = sectors,
-                            workers = workers,
-                            selectedSector = activeSector,
-                            truckPhase = truckPhase,
-                            hasLocationPermission = hasLocationPermission,
-                            onSelectSector = { onSelectSector(it) },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        MunicipalTacticalMapCanvas(
-                            sectors = sectors,
-                            workers = workers,
-                            selectedSectorId = activeSector?.id,
-                            truckPhase = truckPhase,
-                            onSelectSector = { onSelectSector(it) },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    LiveInteractiveGeoMap(
+                        mode = mapDisplayMode,
+                        sectors = sectors,
+                        workers = workers,
+                        selectedSector = activeSector,
+                        centerLat = selectedMunicipality.lat,
+                        centerLng = selectedMunicipality.lng,
+                        truckPhase = truckPhase,
+                        hasLocationPermission = hasLocationPermission,
+                        onSelectSector = { onSelectSector(it) },
+                        modifier = Modifier.fillMaxSize()
+                    )
 
-                    // Top Status Badge
                     Surface(
                         color = NexusBg.copy(alpha = 0.90f),
                         shape = RoundedCornerShape(8.dp),
@@ -453,8 +565,13 @@ fun CitySmartMapTab(
                             .align(Alignment.TopStart)
                             .padding(8.dp)
                     ) {
+                        val badgeText = when {
+                            mapDisplayMode == GeoMapDisplayMode.TACTICAL_RADAR -> "RADAR TÁCTICO • TOCA UN SECTOR"
+                            isMapsConfigured -> "GOOGLE MAPS LIVE • ${selectedMunicipality.name.uppercase()}"
+                            else -> "MAPA CALLES EN VIVO (OSM) • ${selectedMunicipality.name.uppercase()}"
+                        }
                         Text(
-                            text = if (isMapsConfigured) "GOOGLE MAPS MUNICIPAL • TOCA UN SECTOR" else "MAPA TÁCTICO MUNICIPAL • TOCA UN SECTOR",
+                            text = badgeText,
                             fontFamily = JetBrainsMono,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
@@ -463,7 +580,6 @@ fun CitySmartMapTab(
                         )
                     }
 
-                    // Bottom Fleet Simulation & GPS Controls
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -500,8 +616,7 @@ fun CitySmartMapTab(
                             onClick = {
                                 val lat = activeSector?.lat ?: selectedMunicipality.lat
                                 val lng = activeSector?.lng ?: selectedMunicipality.lng
-                                val label = activeSector?.name ?: "${selectedMunicipality.name}, ${selectedState.name}"
-                                GeoTrackingUtils.launchExternalGoogleMaps(context, lat, lng, label)
+                                GeoTrackingUtils.launchExternalGoogleMapsDirections(context, lat, lng)
                             },
                             color = NexusBg.copy(alpha = 0.90f),
                             shape = RoundedCornerShape(8.dp),
@@ -512,9 +627,9 @@ fun CitySmartMapTab(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Default.Map, null, tint = AccentCyan, modifier = Modifier.size(13.dp))
+                                Icon(Icons.Default.Directions, null, tint = AccentCyan, modifier = Modifier.size(13.dp))
                                 Text(
-                                    text = "Google Maps",
+                                    text = "Cómo Llegar",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = AccentCyan
@@ -537,7 +652,7 @@ fun CitySmartMapTab(
                                 border = BorderStroke(1.dp, AccentAmber)
                             ) {
                                 Text(
-                                    text = "Activar GPS",
+                                    text = "GPS",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = AccentAmber,
@@ -550,7 +665,51 @@ fun CitySmartMapTab(
             }
         }
 
-        // 3. Centralized Sector Executive Card (All required info for the Mayor!)
+        // 2B. Sectorized Miniature Map Cards
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Mapas Sectorizados en Miniatura (${sectors.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = NexusTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedButton(
+                    onClick = { showNewSectorDialog = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .height(34.dp)
+                        .testTag("add_sector_button")
+                ) {
+                    Icon(Icons.Default.AddLocationAlt, null, modifier = Modifier.size(14.dp), tint = AccentCyan)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Nuevo Sector", fontSize = 10.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        if (sectors.isNotEmpty()) {
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(sectors, key = { it.id }) { sec ->
+                        val secWorkers = workers.filter { it.sectorId == sec.id }
+                        SectorMiniatureMapCard(
+                            sector = sec,
+                            sectorWorkers = secWorkers,
+                            isSelected = sec.id == activeSector?.id,
+                            onClick = { onSelectSector(sec.id) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Centralized Sector Executive Card
         if (activeSector != null) {
             item {
                 val sectorWorkers = workers.filter { it.sectorId == activeSector.id }
@@ -602,7 +761,6 @@ fun CitySmartMapTab(
                             }
                         }
 
-                        // Supervisor & Personnel & Residences
                         SectorInfoRow(
                             icon = Icons.Default.SupervisorAccount,
                             label = "Supervisor del Sector",
@@ -631,7 +789,7 @@ fun CitySmartMapTab(
                             )
                             sectorWorkers.forEach { w ->
                                 Text(
-                                    text = "• ${w.fullName} (${w.roleType}) • Vive: ${w.residenceAddress} [${w.workStatus}]",
+                                    text = "• ${w.fullName} (${w.roleType}) • GPS ${GeoTrackingUtils.formatCoords(w.lat, w.lng)} [${w.workStatus}]",
                                     fontSize = 11.sp,
                                     color = NexusTextPrimary
                                 )
@@ -640,7 +798,6 @@ fun CitySmartMapTab(
 
                         HorizontalDivider(color = NexusBorder)
 
-                        // Waste Collection & Census/Works/Faults
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -684,7 +841,6 @@ fun CitySmartMapTab(
                             )
                         }
 
-                        // Latest Report / Announcement Box
                         Surface(
                             color = NexusCardElevated,
                             shape = RoundedCornerShape(12.dp),
@@ -884,8 +1040,8 @@ fun CitySmartMapTab(
                     enabled = name.isNotBlank(),
                     onClick = {
                         val base = activeSector
-                        val newLat = (base?.lat ?: 10.4880) + 0.012
-                        val newLng = (base?.lng ?: -66.8790) + 0.012
+                        val newLat = (base?.lat ?: selectedMunicipality.lat) + 0.012
+                        val newLng = (base?.lng ?: selectedMunicipality.lng) + 0.012
                         onAddSector(
                             zoneCode,
                             name,
@@ -911,193 +1067,6 @@ fun CitySmartMapTab(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun MunicipalGoogleMapView(
-    sectors: List<MunicipalSectorEntity>,
-    workers: List<MunicipalWorkerEntity>,
-    selectedSector: MunicipalSectorEntity?,
-    truckPhase: Float,
-    hasLocationPermission: Boolean,
-    onSelectSector: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val center = selectedSector?.let { LatLng(it.lat, it.lng) } ?: LatLng(10.4850, -66.8600)
-    val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(center, 12.2f)
-    }
-
-    LaunchedEffect(selectedSector?.id) {
-        selectedSector?.let {
-            cameraPositionState.animate(
-                CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lng), 13.0f),
-                durationMs = 500
-            )
-        }
-    }
-
-    val mapProperties = remember(hasLocationPermission) {
-        MapProperties(
-            mapStyleOptions = MapStyleOptions(GeoTrackingUtils.MAP_STYLE_DARK_JSON),
-            isMyLocationEnabled = hasLocationPermission
-        )
-    }
-    val mapUiSettings = remember(hasLocationPermission) {
-        MapUiSettings(
-            zoomControlsEnabled = true,
-            myLocationButtonEnabled = hasLocationPermission,
-            compassEnabled = true
-        )
-    }
-
-    GoogleMap(
-        modifier = modifier,
-        cameraPositionState = cameraPositionState,
-        properties = mapProperties,
-        uiSettings = mapUiSettings
-    ) {
-        sectors.forEach { sec ->
-            val hue = when {
-                sec.id == selectedSector?.id -> BitmapDescriptorFactory.HUE_CYAN
-                sec.openFaultsCount >= 3 -> BitmapDescriptorFactory.HUE_RED
-                else -> BitmapDescriptorFactory.HUE_GREEN
-            }
-            Marker(
-                state = MarkerState(position = LatLng(sec.lat, sec.lng)),
-                title = "${sec.zoneCode} • ${sec.name}",
-                snippet = "Sup: ${sec.supervisorName} | Activos: ${sec.activeWorkersNow}/${sec.totalWorkers}",
-                icon = BitmapDescriptorFactory.defaultMarker(hue),
-                onClick = {
-                    onSelectSector(sec.id)
-                    false
-                }
-            )
-        }
-
-        // Active workers GPS markers
-        workers.forEach { w ->
-            val offsetLat = if (w.workStatus == "EN_RUTA") (truckPhase - 0.5f) * 0.004 else 0.0
-            val offsetLng = if (w.workStatus == "EN_RUTA") (0.5f - truckPhase) * 0.004 else 0.0
-            Marker(
-                state = MarkerState(position = LatLng(w.lat + offsetLat, w.lng + offsetLng)),
-                title = "${w.fullName} (${w.roleType})",
-                snippet = "${w.workStatus} • ${w.lastNote}",
-                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE)
-            )
-        }
-
-        if (sectors.size >= 2) {
-            Polyline(
-                points = sectors.map { LatLng(it.lat, it.lng) },
-                color = AccentCyan.copy(alpha = 0.65f),
-                width = 6f
-            )
-        }
-    }
-}
-
-@Composable
-private fun MunicipalTacticalMapCanvas(
-    sectors: List<MunicipalSectorEntity>,
-    workers: List<MunicipalWorkerEntity>,
-    selectedSectorId: String?,
-    truckPhase: Float,
-    onSelectSector: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val minLat = sectors.minOfOrNull { it.lat } ?: 10.45
-    val maxLat = (sectors.maxOfOrNull { it.lat } ?: 10.51).coerceAtLeast(minLat + 0.02)
-    val minLng = sectors.minOfOrNull { it.lng } ?: -66.92
-    val maxLng = (sectors.maxOfOrNull { it.lng } ?: -66.79).coerceAtLeast(minLng + 0.02)
-
-    Canvas(
-        modifier = modifier
-            .background(Color(0xFF0A1222))
-            .pointerInput(sectors) {
-                detectTapGestures { tap ->
-                    val w = size.width.toFloat().coerceAtLeast(1f)
-                    val h = size.height.toFloat().coerceAtLeast(1f)
-                    var bestId: String? = null
-                    var bestDist = Float.MAX_VALUE
-                    sectors.forEach { sec ->
-                        val nx = ((sec.lng - minLng) / (maxLng - minLng)).toFloat()
-                        val ny = 1f - ((sec.lat - minLat) / (maxLat - minLat)).toFloat()
-                        val px = w * (0.14f + nx * 0.72f)
-                        val py = h * (0.20f + ny * 0.62f)
-                        val dx = tap.x - px
-                        val dy = tap.y - py
-                        val dist = dx * dx + dy * dy
-                        if (dist < bestDist) {
-                            bestDist = dist
-                            bestId = sec.id
-                        }
-                    }
-                    bestId?.let(onSelectSector)
-                }
-            }
-    ) {
-        val w = size.width
-        val h = size.height
-        val gridColor = Color(0xFF1E293B)
-        for (c in 1 until 8) {
-            drawLine(gridColor, Offset(w * c / 8f, 0f), Offset(w * c / 8f, h), strokeWidth = 1.5f)
-        }
-        for (r in 1 until 5) {
-            drawLine(gridColor, Offset(0f, h * r / 5f), Offset(w, h * r / 5f), strokeWidth = 1.5f)
-        }
-
-        val sectorCenters = sectors.map { sec ->
-            val nx = ((sec.lng - minLng) / (maxLng - minLng)).toFloat()
-            val ny = 1f - ((sec.lat - minLat) / (maxLat - minLat)).toFloat()
-            sec to Offset(w * (0.14f + nx * 0.72f), h * (0.20f + ny * 0.62f))
-        }
-
-        // Route links between sectors
-        for (i in 0 until sectorCenters.size - 1) {
-            drawLine(
-                color = AccentCyan.copy(alpha = 0.35f),
-                start = sectorCenters[i].second,
-                end = sectorCenters[i + 1].second,
-                strokeWidth = 3f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-            )
-        }
-
-        // Sector pins
-        sectorCenters.forEach { (sec, pos) ->
-            val isSel = sec.id == selectedSectorId
-            val pinColor = when {
-                isSel -> AccentCyan
-                sec.openFaultsCount >= 3 -> StatusDanger
-                else -> AccentEmerald
-            }
-            if (isSel) {
-                drawCircle(color = AccentCyan.copy(alpha = 0.22f), radius = 34f, center = pos)
-            }
-            drawCircle(color = pinColor.copy(alpha = 0.28f), radius = 22f, center = pos)
-            drawCircle(color = pinColor, radius = if (isSel) 13f else 10f, center = pos)
-            drawCircle(color = NexusBg, radius = 4f, center = pos)
-        }
-
-        // Moving waste truck & field workers
-        if (sectorCenters.size >= 2) {
-            val idx = ((truckPhase * (sectorCenters.size - 1)).toInt()).coerceIn(0, sectorCenters.size - 2)
-            val localT = (truckPhase * (sectorCenters.size - 1)) - idx
-            val a = sectorCenters[idx].second
-            val b = sectorCenters[idx + 1].second
-            val truckPos = Offset(a.x + (b.x - a.x) * localT, a.y + (b.y - a.y) * localT)
-            drawCircle(color = AccentAmber.copy(alpha = 0.28f), radius = 18f, center = truckPos)
-            drawCircle(color = AccentAmber, radius = 9f, center = truckPos)
-        }
-
-        workers.forEach { wrk ->
-            val nx = ((wrk.lng - minLng) / (maxLng - minLng)).toFloat().coerceIn(0f, 1f)
-            val ny = (1f - ((wrk.lat - minLat) / (maxLat - minLat)).toFloat()).coerceIn(0f, 1f)
-            val wPos = Offset(w * (0.14f + nx * 0.72f), h * (0.20f + ny * 0.62f))
-            drawCircle(color = Color.White, radius = 5f, center = wPos)
-        }
     }
 }
 
@@ -1133,8 +1102,8 @@ private fun MiniSectorMetric(label: String, value: String, color: Color, modifie
             modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = color)
-            Text(label, fontSize = 9.sp, color = NexusTextSecondary, maxLines = 1)
+            Text(value, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = color)
+            Text(label, fontSize = 9.sp, color = NexusTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -25,9 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,12 +71,15 @@ import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
+import com.example.util.CalendarAndSocialApis
 import com.example.util.Formatters
 
 @Composable
 fun CitySmartAiConsoleSection(
     aiState: MunicipalAiUiState,
     sectors: List<MunicipalSectorEntity>,
+    activeTerritoryLabel: String = "Venezuela • Gestión Territorial",
+    isFirebaseReady: Boolean = true,
     onRunAgent: (MunicipalAgentType, String) -> Unit,
     onRunStructuredPlan: () -> Unit,
     onAnalyzeFieldPhoto: (Uri, MunicipalSectorEntity, String) -> Unit,
@@ -89,6 +95,7 @@ fun CitySmartAiConsoleSection(
     ) -> Unit,
     onPublishAiPauta: (title: String, body: String, sector: MunicipalSectorEntity) -> Unit
 ) {
+    val context = LocalContext.current
     var customQuery by remember { mutableStateOf("") }
     var selectedPhotoSectorId by remember(sectors) {
         mutableStateOf(sectors.firstOrNull()?.id.orEmpty())
@@ -130,17 +137,49 @@ fun CitySmartAiConsoleSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Psychology, null, tint = AccentViolet, modifier = Modifier.size(22.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Agentes IA LOPPM & Visión Multimodal",
+                                "7 Agentes IA LOPPM & Visión Multimodal",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = NexusTextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "Conectados al Índice de Salud, Hacienda LOPPM, sectores, personal y almacén",
+                                "$activeTerritoryLabel • Salud, Hacienda, GPS y Almacén",
                                 fontSize = 11.sp,
                                 color = NexusTextSecondary
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = if (isFirebaseReady) StatusSuccess.copy(alpha = 0.14f) else AccentAmber.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (isFirebaseReady) StatusSuccess.copy(alpha = 0.45f) else AccentAmber.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Verified,
+                                contentDescription = null,
+                                tint = if (isFirebaseReady) StatusSuccess else AccentAmber,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isFirebaseReady) {
+                                    "Gemini 3.8 Flash • FirebaseApp Inicializado y Listo"
+                                } else {
+                                    "FirebaseApp pendiente de configuración"
+                                },
+                                fontFamily = JetBrainsMono,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isFirebaseReady) StatusSuccess else AccentAmber
                             )
                         }
                     }
@@ -349,6 +388,43 @@ fun CitySmartAiConsoleSection(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(aiState.text, fontSize = 13.sp, color = NexusTextPrimary)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        CalendarAndSocialApis.scheduleCalendarEvent(
+                                            context = context,
+                                            title = "Acción IA: ${aiState.agentTitle}",
+                                            description = aiState.text.take(600),
+                                            location = activeTerritoryLabel
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f).testTag("ai_schedule_calendar_button")
+                                ) {
+                                    Icon(Icons.Default.CalendarMonth, null, tint = AccentCyan, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Agendar Calendario", fontSize = 10.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        CalendarAndSocialApis.launchWhatsAppBusinessOrPersonal(
+                                            context = context,
+                                            phoneDigitsRaw = selectedSector?.supervisorPhone ?: "",
+                                            message = "*${aiState.agentTitle}*\n$activeTerritoryLabel\n\n${aiState.text.take(900)}"
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f).testTag("ai_whatsapp_dispatch_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, null, tint = StatusSuccess, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("WhatsApp Bus.", fontSize = 10.sp, color = StatusSuccess, fontWeight = FontWeight.Bold)
+                                }
+                            }
 
                             aiState.photoDiagnosis?.let { diag ->
                                 HorizontalDivider(color = NexusBorder)

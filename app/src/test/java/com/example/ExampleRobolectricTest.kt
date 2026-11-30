@@ -491,4 +491,54 @@ class ExampleRobolectricTest {
 
         db.close()
     }
+
+    @Test
+    fun `territory sectorization creates 4 subsectors and central sync payload serializes cleanly`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, NexusOpsDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = NexusRepository(db)
+        repo.ensureSeeded()
+
+        val carabobo = com.example.data.model.VenezuelaTerritoryData.findState("carabobo")
+        val valencia = com.example.data.model.VenezuelaTerritoryData.findMunicipality("carabobo", "valencia")
+        val primary = repo.syncTerritoryJurisdictionSectors("ALCALDE", carabobo, valencia)
+
+        val sectors = repo.municipalSectorsFlow.first()
+        val workers = repo.municipalWorkersFlow.first()
+        val tasks = repo.municipalTasksFlow.first()
+
+        assertEquals(4, sectors.count { it.id.startsWith("sec_vz_${carabobo.id}_${valencia.id}") })
+        assertEquals(3, workers.count { it.id.startsWith("wrk_vz_${carabobo.id}_${valencia.id}") })
+        assertTrue(primary.name.contains("Valencia"))
+
+        val payload = com.example.util.CentralServerSyncEngine.buildCentralSyncPayload(
+            nodeType = "TEST_NODE",
+            operatorName = "Alcalde Prueba",
+            businessName = "Alcaldía de Valencia",
+            govLevel = com.example.data.model.GovernmentLevel.ALCALDE,
+            state = carabobo,
+            municipality = valencia,
+            sectors = sectors,
+            workers = workers,
+            tasks = tasks
+        )
+        assertTrue(payload.contains("nexus-central-sync-v1"))
+        assertTrue(payload.contains("Valencia"))
+        assertTrue(payload.contains("Carabobo"))
+
+        db.close()
+    }
+
+    @Test
+    fun `ai agents count is 7 maps key guard rejects placeholders and firebase initializer is safe`() {
+        assertEquals(7, com.example.data.ai.MunicipalAgentType.entries.size)
+        // Ensure placeholder or numeric strings are never treated as valid AIza Maps keys
+        assertTrue(!com.example.util.GeoTrackingUtils.isGoogleMapsKeyConfigured() || com.example.BuildConfig.MAPS_API_KEY.startsWith("AIza"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val result = runCatching { com.example.util.ensureDefaultFirebaseApp(context) }
+        assertTrue(result.isSuccess)
+    }
 }

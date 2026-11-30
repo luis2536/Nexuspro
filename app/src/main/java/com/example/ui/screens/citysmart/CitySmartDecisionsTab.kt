@@ -100,6 +100,8 @@ fun CitySmartDecisionsTab(
     alerts: List<MunicipalAlertEntity>,
     autoWatchEnabled: Boolean,
     aiState: MunicipalAiUiState,
+    activeTerritoryLabel: String = "Venezuela • Gestión Territorial",
+    isFirebaseReady: Boolean = true,
     onToggleAutoWatch: (Boolean) -> Unit,
     onRunAutoAlarmAudit: (Boolean) -> Unit,
     onCreateManualAlarm: (severity: String, sectorName: String, title: String, message: String) -> Unit,
@@ -171,6 +173,8 @@ fun CitySmartDecisionsTab(
             else -> CitySmartAiConsoleSection(
                 aiState = aiState,
                 sectors = sectors,
+                activeTerritoryLabel = activeTerritoryLabel,
+                isFirebaseReady = isFirebaseReady,
                 onRunAgent = onRunAgent,
                 onRunStructuredPlan = onRunStructuredPlan,
                 onAnalyzeFieldPhoto = onAnalyzeFieldPhoto,

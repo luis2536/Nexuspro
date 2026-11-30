@@ -77,6 +77,7 @@ import com.example.data.model.UserRole
 import com.example.data.model.VenezuelaBanksData
 import com.example.data.model.WebhookLogEntry
 import com.example.ui.components.SocialHubSection
+import com.example.ui.components.SyntropyLabsCertificateCard
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.JetBrainsMono
@@ -88,6 +89,7 @@ import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
+import com.example.util.FacebookGraphResult
 import com.example.util.Formatters
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -126,7 +128,10 @@ fun ConnectionsScreen(
     onShareSocialCampaign: (SocialCampaignEntity) -> Unit = {},
     onGenerateSocialAiCopy: (productName: String, offerDetails: String, network: String) -> Unit = { _, _, _ -> },
     onClearSocialAiState: () -> Unit = {},
-    onRequireProLicense: (String) -> Unit = {}
+    onRequireProLicense: (String) -> Unit = {},
+    facebookResult: FacebookGraphResult? = null,
+    isFetchingFacebook: Boolean = false,
+    onFetchFacebookGraph: (pageOrHandle: String, accessToken: String) -> Unit = { _, _ -> }
 ) {
     val accent = currentNiche.accentColor
 
@@ -199,14 +204,14 @@ fun ConnectionsScreen(
             }
         }
 
-        // 0A. Licencia Nexus Ops Pro
+        // 0A. Estado de Uso Total & Licencia Comercial Nexus Ops Pro
         item {
             Surface(
-                color = if (config.isProLicensed) StatusSuccess.copy(alpha = 0.12f) else AccentAmber.copy(alpha = 0.12f),
+                color = StatusSuccess.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(
                     1.dp,
-                    if (config.isProLicensed) StatusSuccess.copy(alpha = 0.55f) else AccentAmber.copy(alpha = 0.6f)
+                    StatusSuccess.copy(alpha = 0.55f)
                 )
             ) {
                 Row(
@@ -220,22 +225,22 @@ fun ConnectionsScreen(
                         Icon(
                             imageVector = if (config.isProLicensed) Icons.Default.Verified else Icons.Default.WorkspacePremium,
                             contentDescription = "Licencia Pro",
-                            tint = if (config.isProLicensed) StatusSuccess else AccentAmber,
+                            tint = StatusSuccess,
                             modifier = Modifier.size(26.dp)
                         )
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = if (config.isProLicensed) "PRO ACTIVA • ${config.licenseCode}" else "Versión Base • Modo Demostración",
+                                text = if (config.isProLicensed) "PRO ACTIVA • ${config.licenseCode}" else "USO TOTAL ACTIVO • SYNTROPY LABS",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = if (config.isProLicensed) StatusSuccess else AccentAmber
+                                color = StatusSuccess
                             )
                             Text(
                                 text = if (config.isProLicensed) {
-                                    "Multi-Vista, City Smart Nacional, Agentes IA y Backup JSON activos"
+                                    "Licencia comercial verificada • Todos los módulos operativos activos"
                                 } else {
-                                    "Activa código Pro para Agentes IA, Gobernador/Presidente y JSON"
+                                    "Multi-Vista, City Smart 24 Estados, 7 Agentes IA y JSON habilitados para uso real"
                                 },
                                 fontSize = 11.sp,
                                 color = NexusTextSecondary
@@ -243,13 +248,13 @@ fun ConnectionsScreen(
                         }
                     }
                     if (!config.isProLicensed) {
-                        Button(
-                            onClick = { onRequireProLicense("Ecosistema Nexus Ops Pro") },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = NexusBg),
+                        OutlinedButton(
+                            onClick = { onRequireProLicense("Registro de Licencia Comercial") },
                             shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.65f)),
                             modifier = Modifier.testTag("activate_pro_license_button")
                         ) {
-                            Text("Activar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Licencia", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AccentAmber)
                         }
                     }
                 }
@@ -423,7 +428,10 @@ fun ConnectionsScreen(
                 onShareCampaign = onShareSocialCampaign,
                 onGenerateAiCopy = onGenerateSocialAiCopy,
                 onClearAiState = onClearSocialAiState,
-                onRequireProLicense = onRequireProLicense
+                onRequireProLicense = onRequireProLicense,
+                facebookResult = facebookResult,
+                isFetchingFacebook = isFetchingFacebook,
+                onFetchFacebookGraph = onFetchFacebookGraph
             )
         }
 
@@ -576,7 +584,7 @@ fun ConnectionsScreen(
             }
         }
 
-        // 4. Local Database JSON Export / Import (Pro gated + Admin/Mayor write guard)
+        // 4. Local Database JSON Export / Import (Full real use unlocked + Admin/Mayor write guard)
         item {
             Surface(
                 color = NexusCard,
@@ -588,20 +596,10 @@ fun ConnectionsScreen(
                         Icon(Icons.Default.Backup, null, tint = accent)
                         Spacer(Modifier.width(6.dp))
                         Text("Base de Datos Local • Respaldo JSON", style = MaterialTheme.typography.titleSmall, color = NexusTextPrimary, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        if (!config.isProLicensed) {
-                            Icon(Icons.Default.Lock, "Requiere Pro", tint = AccentAmber, modifier = Modifier.size(16.dp))
-                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = {
-                                if (config.isProLicensed) {
-                                    onExportJsonBackup()
-                                } else {
-                                    onRequireProLicense("Exportar Respaldo JSON")
-                                }
-                            },
+                            onClick = onExportJsonBackup,
                             colors = ButtonDefaults.buttonColors(containerColor = NexusCardElevated, contentColor = NexusTextPrimary),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
@@ -612,13 +610,7 @@ fun ConnectionsScreen(
                         }
                         if (activeRole.canManageDatabase) {
                             OutlinedButton(
-                                onClick = {
-                                    if (config.isProLicensed) {
-                                        onImportJsonBackup()
-                                    } else {
-                                        onRequireProLicense("Importar Respaldo JSON")
-                                    }
-                                },
+                                onClick = onImportJsonBackup,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -681,6 +673,11 @@ fun ConnectionsScreen(
                     }
                 }
             }
+        }
+
+        // 6. Syntropy Labs Authenticity Certificate & Signature
+        item {
+            SyntropyLabsCertificateCard(accentColor = accent)
         }
     }
 

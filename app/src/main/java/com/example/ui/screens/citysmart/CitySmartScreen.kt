@@ -123,6 +123,13 @@ fun CitySmartScreen(
     val alerts by vm.alerts.collectAsStateWithLifecycle()
     val decisionSummary by vm.decisionSummary.collectAsStateWithLifecycle()
     val aiState by vm.aiState.collectAsStateWithLifecycle()
+    val centralSyncStatus by vm.centralSyncStatus.collectAsStateWithLifecycle()
+    val isSyncingCentral by vm.isSyncingCentral.collectAsStateWithLifecycle()
+    val isFirebaseReady = remember { vm.isFirebaseAiReady() }
+
+    val activeState = com.example.data.model.VenezuelaTerritoryData.findState(config.activeStateId)
+    val activeMun = com.example.data.model.VenezuelaTerritoryData.findMunicipality(activeState.id, config.activeMunicipalityId)
+    val activeTerritoryLabel = "${activeMun.name}, Edo. ${activeState.name}"
 
     var decisionsSubMode by remember { mutableIntStateOf(0) }
     var licenseDialogForFeature by remember { mutableStateOf<String?>(null) }
@@ -162,11 +169,7 @@ fun CitySmartScreen(
                     onExitCitySmart = onExitCitySmart,
                     onToggleMayorMode = { vm.setMayorMode(!isMayorMode) },
                     onToggleMultiWindow = {
-                        if (!isMultiWindowEnabled && !config.isProLicensed) {
-                            licenseDialogForFeature = "Multi-Vista en Paralelo"
-                        } else {
-                            vm.setMultiWindowEnabled(!isMultiWindowEnabled)
-                        }
+                        vm.setMultiWindowEnabled(!isMultiWindowEnabled)
                     },
                     onOpenAlarms = {
                         decisionsSubMode = 1
@@ -285,6 +288,10 @@ fun CitySmartScreen(
                                     alerts = alerts,
                                     decisionSummary = decisionSummary,
                                     aiState = aiState,
+                                    activeTerritoryLabel = activeTerritoryLabel,
+                                    isFirebaseReady = isFirebaseReady,
+                                    centralSyncStatus = centralSyncStatus,
+                                    isSyncingCentral = isSyncingCentral,
                                     onRequireProLicense = { feat -> licenseDialogForFeature = feat }
                                 )
                             }
@@ -316,6 +323,10 @@ fun CitySmartScreen(
                                         alerts = alerts,
                                         decisionSummary = decisionSummary,
                                         aiState = aiState,
+                                        activeTerritoryLabel = activeTerritoryLabel,
+                                        isFirebaseReady = isFirebaseReady,
+                                        centralSyncStatus = centralSyncStatus,
+                                        isSyncingCentral = isSyncingCentral,
                                         onRequireProLicense = { feat -> licenseDialogForFeature = feat }
                                     )
                                 }
@@ -344,6 +355,10 @@ fun CitySmartScreen(
                                     alerts = alerts,
                                     decisionSummary = decisionSummary,
                                     aiState = aiState,
+                                    activeTerritoryLabel = activeTerritoryLabel,
+                                    isFirebaseReady = isFirebaseReady,
+                                    centralSyncStatus = centralSyncStatus,
+                                    isSyncingCentral = isSyncingCentral,
                                     onRequireProLicense = { feat -> licenseDialogForFeature = feat }
                                 )
                             }
@@ -375,6 +390,10 @@ fun CitySmartScreen(
                                         alerts = alerts,
                                         decisionSummary = decisionSummary,
                                         aiState = aiState,
+                                        activeTerritoryLabel = activeTerritoryLabel,
+                                        isFirebaseReady = isFirebaseReady,
+                                        centralSyncStatus = centralSyncStatus,
+                                        isSyncingCentral = isSyncingCentral,
                                         onRequireProLicense = { feat -> licenseDialogForFeature = feat }
                                     )
                                 }
@@ -403,6 +422,10 @@ fun CitySmartScreen(
                             alerts = alerts,
                             decisionSummary = decisionSummary,
                             aiState = aiState,
+                            activeTerritoryLabel = activeTerritoryLabel,
+                            isFirebaseReady = isFirebaseReady,
+                            centralSyncStatus = centralSyncStatus,
+                            isSyncingCentral = isSyncingCentral,
                             onRequireProLicense = { feat -> licenseDialogForFeature = feat }
                         )
                     }
@@ -642,6 +665,10 @@ private fun CitySmartPaneContent(
     alerts: List<MunicipalAlertEntity>,
     decisionSummary: MunicipalDecisionSummary,
     aiState: MunicipalAiUiState,
+    activeTerritoryLabel: String,
+    isFirebaseReady: Boolean,
+    centralSyncStatus: String,
+    isSyncingCentral: Boolean,
     onRequireProLicense: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -657,7 +684,10 @@ private fun CitySmartPaneContent(
             activeGovLevel = config.activeGovLevel,
             activeStateId = config.activeStateId,
             activeMunicipalityId = config.activeMunicipalityId,
-            isProLicensed = config.isProLicensed,
+            isProLicensed = true,
+            centralSyncStatus = centralSyncStatus,
+            isSyncingCentral = isSyncingCentral,
+            onSyncCentralServer = { vm.syncWithCentralServer("ADMIN_CITY_SMART") },
             onSelectTerritoryScope = vm::setGovernmentScope,
             onRequestProLicense = onRequireProLicense
         )
@@ -705,6 +735,8 @@ private fun CitySmartPaneContent(
             alerts = alerts,
             autoWatchEnabled = autoWatchEnabled,
             aiState = aiState,
+            activeTerritoryLabel = activeTerritoryLabel,
+            isFirebaseReady = isFirebaseReady,
             onToggleAutoWatch = vm::setAutoWatchEnabled,
             onRunAutoAlarmAudit = { sendPush -> vm.runAutoAlarmAudit(context, sendPush) },
             onCreateManualAlarm = { sev, sec, title, msg ->
@@ -716,25 +748,13 @@ private fun CitySmartPaneContent(
                 vm.selectSubTab(CitySmartTab.MAP)
             },
             onRunAgent = { agentType, customQ ->
-                if (config.isProLicensed) {
-                    vm.runAutonomousAgent(agentType, customQ)
-                } else {
-                    onRequireProLicense("Agentes IA Gemini (${agentType.title})")
-                }
+                vm.runAutonomousAgent(agentType, customQ)
             },
             onRunStructuredPlan = {
-                if (config.isProLicensed) {
-                    vm.runStructuredActionPlan()
-                } else {
-                    onRequireProLicense("Plan Estructurado IA LOPPM")
-                }
+                vm.runStructuredActionPlan()
             },
             onAnalyzeFieldPhoto = { uri, sec, notes ->
-                if (config.isProLicensed) {
-                    vm.analyzeFieldPhotoUri(context, uri, sec, notes)
-                } else {
-                    onRequireProLicense("Inspección Visual Gemini Vision")
-                }
+                vm.analyzeFieldPhotoUri(context, uri, sec, notes)
             },
             onExecuteRecommendation = vm::applyStructuredRecommendationToTasks,
             onCreateOrderFromPhoto = { cat, sec, title, desc, crew, prio, uri ->

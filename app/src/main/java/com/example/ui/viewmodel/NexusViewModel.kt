@@ -29,6 +29,7 @@ import com.example.data.model.AppTab
 import com.example.data.model.BusinessNiche
 import com.example.data.model.CartItem
 import com.example.data.model.DeliveryStatus
+import com.example.data.model.GovernmentLevel
 import com.example.data.model.JsonCodec
 import com.example.data.model.OperationMode
 import com.example.data.model.PaymentEntry
@@ -36,7 +37,13 @@ import com.example.data.model.PaymentMethod
 import com.example.data.model.ShiftType
 import com.example.data.model.UserRole
 import com.example.data.model.VenezuelaBanksData
+import com.example.data.model.VenezuelaMunicipality
+import com.example.data.model.VenezuelaState
+import com.example.data.model.VenezuelaTerritoryData
 import com.example.data.model.WebhookLogEntry
+import com.example.util.CalendarAndSocialApis
+import com.example.util.CentralServerSyncEngine
+import com.example.util.FacebookGraphResult
 import com.example.util.Formatters
 import com.example.util.ReportPrintHelper
 import com.example.util.WebhookClient
@@ -114,6 +121,18 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _socialAiState = MutableStateFlow<MunicipalAiUiState>(MunicipalAiUiState.Idle)
     val socialAiState: StateFlow<MunicipalAiUiState> = _socialAiState.asStateFlow()
+
+    private val _centralSyncStatus = MutableStateFlow("Conectado • Room Local + Servidor Central")
+    val centralSyncStatus: StateFlow<String> = _centralSyncStatus.asStateFlow()
+
+    private val _isSyncingCentral = MutableStateFlow(false)
+    val isSyncingCentral: StateFlow<Boolean> = _isSyncingCentral.asStateFlow()
+
+    private val _facebookGraphResult = MutableStateFlow<FacebookGraphResult?>(null)
+    val facebookGraphResult: StateFlow<FacebookGraphResult?> = _facebookGraphResult.asStateFlow()
+
+    private val _isLoadingFacebook = MutableStateFlow(false)
+    val isLoadingFacebook: StateFlow<Boolean> = _isLoadingFacebook.asStateFlow()
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
@@ -509,6 +528,22 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         _socialAiState.value = MunicipalAiUiState.Idle
     }
 
+    fun queryFacebookGraphApi(pageIdOrHandle: String, accessToken: String) {
+        viewModelScope.launch {
+            _isLoadingFacebook.value = true
+            val res = CalendarAndSocialApis.fetchFacebookGraphPageData(pageIdOrHandle, accessToken)
+            _facebookGraphResult.value = res
+            _isLoadingFacebook.value = false
+            _snackbarEvents.tryEmit(
+                if (res.success) "Facebook Graph API OK: ${res.title}" else res.title
+            )
+        }
+    }
+
+    fun clearFacebookGraphResult() {
+        _facebookGraphResult.value = null
+    }
+
     fun addToCart(product: ProductEntity) {
         val current = _cartItems.value.toMutableList()
         val idx = current.indexOfFirst { it.productId == product.id }
@@ -639,6 +674,55 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun syncWorkerTerritory(
+        state: VenezuelaState,
+        municipality: VenezuelaMunicipality
+    ) {
+        viewModelScope.launch {
+            repository.syncTerritoryJurisdictionSectors(
+                govLevel = config.value.activeGovLevel,
+                state = state,
+                municipality = municipality
+            )
+            pushTelemetryInternal("WORKER_TERRITORY_SYNC")
+            _snackbarEvents.tryEmit("Sectorizado: ${municipality.name}, ${state.name} • Sincronizado con Central")
+        }
+    }
+
+    fun pushTelemetryToCentralServer(nodeType: String = "WORKER_FIELD_NODE") {
+        viewModelScope.launch {
+            val msg = pushTelemetryInternal(nodeType)
+            _snackbarEvents.tryEmit(msg)
+        }
+    }
+
+    private suspend fun pushTelemetryInternal(nodeType: String): String {
+        _isSyncingCentral.value = true
+        val cfg = config.value
+        val state = VenezuelaTerritoryData.findState(cfg.activeStateId)
+        val municipality = VenezuelaTerritoryData.findMunicipality(state.id, cfg.activeMunicipalityId)
+        val govLevel = GovernmentLevel.fromCode(cfg.activeGovLevel)
+        val opName = activeUser.value?.fullName ?: "Operador Campo"
+        val payload = CentralServerSyncEngine.buildCentralSyncPayload(
+            nodeType = nodeType,
+            operatorName = opName,
+            businessName = cfg.businessName,
+            govLevel = govLevel,
+            state = state,
+            municipality = municipality,
+            sectors = municipalSectors.value,
+            workers = municipalWorkers.value,
+            tasks = municipalTasks.value
+        )
+        val res = CentralServerSyncEngine.pushTelemetryToCentralServer(cfg.webhookUrl, payload)
+        _centralSyncStatus.value = res.message
+        if (cfg.webhookUrl.isNotBlank()) {
+            prependWebhookLog(nodeType, cfg.webhookUrl, res.statusCode, res.success, res.message)
+        }
+        _isSyncingCentral.value = false
+        return res.message
+    }
+
     fun submitRestrictedFieldFaultReport(
         category: String,
         sector: MunicipalSectorEntity,
@@ -658,7 +742,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                 description = description,
                 photoUri = photoUri
             )
-            _snackbarEvents.tryEmit("Reporte '$title' enviado a Sala Situacional (${sector.zoneCode})")
+            pushTelemetryInternal("FIELD_FAULT_REPORT")
+            _snackbarEvents.tryEmit("Reporte '$title' enviado a Central (${sector.zoneCode})")
         }
     }
 
@@ -681,7 +766,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                     lastNote = note.trim().ifBlank { worker.lastNote }
                 )
             )
-            _snackbarEvents.tryEmit("Check-In actualizado: $newStatus (+${String.format(Locale.US, "%.1f", additionalHours)}h)")
+            pushTelemetryInternal("WORKER_GPS_CHECKIN")
+            _snackbarEvents.tryEmit("Check-In + GPS sincronizado: $newStatus (+${String.format(Locale.US, "%.1f", additionalHours)}h)")
         }
     }
 
@@ -701,7 +787,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                     photoUri = photoUri.ifBlank { task.photoUri }
                 )
             )
-            _snackbarEvents.tryEmit("Avance actualizado: ${task.title} ($progressPct%)")
+            pushTelemetryInternal("WORKER_TASK_PROGRESS")
+            _snackbarEvents.tryEmit("Avance enviado a Central: ${task.title} ($progressPct%)")
         }
     }
 

@@ -81,12 +81,14 @@ import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.viewmodel.NexusViewModel
 import com.example.util.configureAppCheck
+import com.example.util.ensureDefaultFirebaseApp
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // STEP 1: Configure Firebase App Check with launch intent before any UI or ViewModels
+        // STEP 1: Guarantee default FirebaseApp & configure Firebase App Check before UI/ViewModels
+        ensureDefaultFirebaseApp(this)
         configureAppCheck(this, intent)
 
         enableEdgeToEdge(
@@ -133,6 +135,10 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
     val municipalSectors by vm.municipalSectors.collectAsStateWithLifecycle()
     val municipalWorkers by vm.municipalWorkers.collectAsStateWithLifecycle()
     val municipalTasks by vm.municipalTasks.collectAsStateWithLifecycle()
+    val centralSyncStatus by vm.centralSyncStatus.collectAsStateWithLifecycle()
+    val isSyncingCentral by vm.isSyncingCentral.collectAsStateWithLifecycle()
+    val facebookGraphResult by vm.facebookGraphResult.collectAsStateWithLifecycle()
+    val isLoadingFacebook by vm.isLoadingFacebook.collectAsStateWithLifecycle()
 
     val currentNiche = BusinessNiche.fromCode(config.activeNicheCode)
     val accentColor = currentNiche.accentColor
@@ -247,7 +253,14 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 onLogout = vm::logoutUser,
                 onWorkerCheckIn = vm::updateWorkerSelfCheckIn,
                 onUpdateTaskProgress = vm::updateWorkerTaskProgress,
-                onSubmitFaultReport = vm::submitRestrictedFieldFaultReport
+                onSubmitFaultReport = vm::submitRestrictedFieldFaultReport,
+                activeStateId = config.activeStateId,
+                activeMunicipalityId = config.activeMunicipalityId,
+                centralSyncStatus = centralSyncStatus,
+                isSyncingCentral = isSyncingCentral,
+                onSyncTerritory = vm::syncWorkerTerritory,
+                onSyncCentralServer = { vm.pushTelemetryToCentralServer("WORKER_MANUAL_SYNC") },
+                onNotify = vm::emitMessage
             )
         } else if (activeShift == null) {
             // Mandatory Shift Opening Gate (only for POS / Admin / Mayor roles)
@@ -426,7 +439,10 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                             onShareSocialCampaign = { campaign -> vm.shareSocialCampaign(context, campaign) },
                             onGenerateSocialAiCopy = vm::generateSocialCopyWithAi,
                             onClearSocialAiState = vm::clearSocialAiState,
-                            onRequireProLicense = { feat -> licenseDialogFeature = feat }
+                            onRequireProLicense = { feat -> licenseDialogFeature = feat },
+                            facebookResult = facebookGraphResult,
+                            isFetchingFacebook = isLoadingFacebook,
+                            onFetchFacebookGraph = vm::queryFacebookGraphApi
                         )
                     }
                 }
@@ -438,7 +454,9 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
             NicheSwitcherDialog(
                 currentNiche = currentNiche,
                 onSelectNiche = vm::switchNiche,
-                onDismiss = { showNicheSwitcher = false }
+                onDismiss = { showNicheSwitcher = false },
+                showCitySmartOption = activeUserRole.canAccessCitySmartFull,
+                onOpenCitySmart = { vm.setCitySmartOpen(true) }
             )
         }
 
@@ -507,7 +525,10 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                             onShareCampaign = { campaign -> vm.shareSocialCampaign(context, campaign) },
                             onGenerateAiCopy = vm::generateSocialCopyWithAi,
                             onClearAiState = vm::clearSocialAiState,
-                            onRequireProLicense = { feat -> licenseDialogFeature = feat }
+                            onRequireProLicense = { feat -> licenseDialogFeature = feat },
+                            facebookResult = facebookGraphResult,
+                            isFetchingFacebook = isLoadingFacebook,
+                            onFetchFacebookGraph = vm::queryFacebookGraphApi
                         )
                     }
                 },

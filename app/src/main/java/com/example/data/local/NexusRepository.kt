@@ -754,32 +754,124 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         municipality: VenezuelaMunicipality
     ): MunicipalSectorEntity {
         val now = System.currentTimeMillis()
-        val zoneCode = "VZ-${state.id.take(3).uppercase(Locale.ROOT)}-${municipality.id.take(3).uppercase(Locale.ROOT)}"
-        val sectorId = "sec_vz_${state.id}_${municipality.id}"
-        val sector = MunicipalSectorEntity(
-            id = sectorId,
-            zoneCode = zoneCode,
-            name = "${municipality.name} • ${state.name}",
-            lat = municipality.lat,
-            lng = municipality.lng,
-            supervisorName = "Coord. ${municipality.name}",
-            supervisorPhone = "584125550199",
-            personnelBreakdown = "12 Aseo • 8 Obras • 4 Inspectores • 3 Censo 1x10",
-            residenceAreasSummary = "Parroquia Capital ${municipality.name}, ${state.name}",
-            totalWorkers = 27,
-            activeWorkersNow = 24,
-            wasteSchedule = "Diario 06:00 AM • Ruta ${municipality.name}",
-            wasteStatus = "EN_RUTA",
-            wasteProgressPct = 68,
-            householdsCensused = 1540,
-            housingUnitsImproved = 76,
-            activeWorksCount = 3,
-            openFaultsCount = 1,
-            latestReportTitle = "Jurisdicción Activa: $govLevel (${municipality.name})",
-            latestReportBody = "Monitoreo satelital Google Maps conectado a ${municipality.name}, Estado ${state.name} (${state.region}).",
-            latestReportBy = "Centro Territorial City Smart",
-            latestReportUpdatedAt = now
+        val prefix = "VZ-${state.id.take(3).uppercase(Locale.ROOT)}-${municipality.id.take(3).uppercase(Locale.ROOT)}"
+        val primaryId = "sec_vz_${state.id}_${municipality.id}"
+
+        val subZones = listOf(
+            Triple(
+                primaryId,
+                "$prefix-01",
+                Triple("${municipality.name} • Casco Central (${state.name})", 0.0 to 0.0, 82)
+            ),
+            Triple(
+                "${primaryId}_norte",
+                "$prefix-02",
+                Triple("${municipality.name} • Eje Norte Comercial", 0.011 to 0.009, 74)
+            ),
+            Triple(
+                "${primaryId}_sur",
+                "$prefix-03",
+                Triple("${municipality.name} • Parroquia Sur Comunal", -0.012 to -0.008, 54)
+            ),
+            Triple(
+                "${primaryId}_ind",
+                "$prefix-04",
+                Triple("${municipality.name} • Corredor Industrial & Vial", 0.006 to -0.014, 91)
+            )
         )
+
+        val sectorEntities = subZones.mapIndexed { idx, (secId, zoneCode, info) ->
+            val (secName, offsets, wastePct) = info
+            MunicipalSectorEntity(
+                id = secId,
+                zoneCode = zoneCode,
+                name = secName,
+                lat = municipality.lat + offsets.first,
+                lng = municipality.lng + offsets.second,
+                supervisorName = when (idx) {
+                    0 -> "Coord. ${municipality.name}"
+                    1 -> "Ing. Sector Norte"
+                    2 -> "Sup. Comuna Sur"
+                    else -> "Jefe Vialidad ${state.name.take(8)}"
+                },
+                supervisorPhone = "58412555019$idx",
+                personnelBreakdown = when (idx) {
+                    0 -> "10 Aseo • 6 Obras • 4 Inspectores • 3 Censo"
+                    1 -> "8 Aseo • 4 Obras • 2 Fiscales Tributos"
+                    2 -> "6 Aseo • 5 Obras • 4 Promotores 1x10"
+                    else -> "5 Aseo • 7 Obras Viales • 2 Maquinaria"
+                },
+                residenceAreasSummary = "Parroquias de ${municipality.name}, ${state.name} (${state.region})",
+                totalWorkers = 18 - (idx * 2),
+                activeWorkersNow = 16 - (idx * 2),
+                wasteSchedule = "Ruta ${zoneCode} • 06:00 AM",
+                wasteStatus = if (wastePct >= 85) "COMPLETADO" else "EN_RUTA",
+                wasteProgressPct = wastePct,
+                householdsCensused = 1200 - (idx * 180),
+                housingUnitsImproved = 64 - (idx * 9),
+                activeWorksCount = 3 - (idx % 2),
+                openFaultsCount = if (idx == 2) 3 else 1,
+                latestReportTitle = "Jurisdicción Activa: $govLevel • ${secName.substringAfter("•").trim()}",
+                latestReportBody = "Monitoreo GPS en vivo sincronizado para ${municipality.name}, Edo. ${state.name}.",
+                latestReportBy = "Centro Territorial City Smart",
+                latestReportUpdatedAt = now
+            )
+        }
+
+        val syncedWorkers = listOf(
+            MunicipalWorkerEntity(
+                id = "wrk_vz_${state.id}_${municipality.id}_1",
+                fullName = "Cap. Rafael Herrera",
+                cedula = "V-15.420.118",
+                phone = "584145550101",
+                roleType = "Obras Públicas",
+                sectorId = sectorEntities[0].id,
+                sectorName = sectorEntities[0].name,
+                residenceAddress = "Centro ${municipality.name}",
+                workStatus = "EN_CAMPO",
+                hoursWorkedPeriod = 14.0,
+                hourlyRateUsd = 3.5,
+                lat = sectorEntities[0].lat + 0.0014,
+                lng = sectorEntities[0].lng - 0.0011,
+                lastCheckInAt = now,
+                lastNote = "Inspección activa en ${municipality.name}"
+            ),
+            MunicipalWorkerEntity(
+                id = "wrk_vz_${state.id}_${municipality.id}_2",
+                fullName = "Oper. Luisiana Gómez",
+                cedula = "V-19.832.404",
+                phone = "584125550102",
+                roleType = "Aseo Urbano",
+                sectorId = sectorEntities[1].id,
+                sectorName = sectorEntities[1].name,
+                residenceAddress = "Sector Norte ${municipality.name}",
+                workStatus = "EN_RUTA",
+                hoursWorkedPeriod = 12.0,
+                hourlyRateUsd = 3.0,
+                lat = sectorEntities[1].lat - 0.0010,
+                lng = sectorEntities[1].lng + 0.0012,
+                lastCheckInAt = now,
+                lastNote = "Compactadora ruta comercial"
+            ),
+            MunicipalWorkerEntity(
+                id = "wrk_vz_${state.id}_${municipality.id}_3",
+                fullName = "Téc. Javier Morales",
+                cedula = "V-21.114.902",
+                phone = "584245550103",
+                roleType = "Inspector 1x10",
+                sectorId = sectorEntities[2].id,
+                sectorName = sectorEntities[2].name,
+                residenceAddress = "Parroquia Sur ${municipality.name}",
+                workStatus = "EN_CAMPO",
+                hoursWorkedPeriod = 10.5,
+                hourlyRateUsd = 3.25,
+                lat = sectorEntities[2].lat + 0.0009,
+                lng = sectorEntities[2].lng + 0.0015,
+                lastCheckInAt = now,
+                lastNote = "Levantamiento censo y alumbrado"
+            )
+        )
+
         db.withTransaction {
             val cfg = configDao.getConfig() ?: DemoDataSeeder.defaultConfig()
             configDao.upsertConfig(
@@ -789,9 +881,10 @@ class NexusRepository(private val db: NexusOpsDatabase) {
                     activeMunicipalityId = municipality.id
                 )
             )
-            municipalSectorDao.upsert(sector)
+            sectorEntities.forEach { municipalSectorDao.upsert(it) }
+            syncedWorkers.forEach { municipalWorkerDao.upsert(it) }
         }
-        return sector
+        return sectorEntities.first()
     }
 
     suspend fun exportFullDatabaseJson(): String {

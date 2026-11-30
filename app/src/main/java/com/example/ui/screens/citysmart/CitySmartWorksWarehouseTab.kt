@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -61,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,6 +84,7 @@ import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
+import com.example.util.CalendarAndSocialApis
 import com.example.util.Formatters
 import java.util.Locale
 
@@ -123,6 +126,7 @@ fun CitySmartWorksWarehouseTab(
     ) -> Unit,
     onDispatchWarehouse: (MunicipalWarehouseEntity, Double, String) -> Unit
 ) {
+    val context = LocalContext.current
     // 0 = Obras, Basura, Fallas, Censo & Pautas | 1 = Almacén Municipal
     var boardMode by remember { mutableIntStateOf(0) }
     var categoryFilter by remember { mutableStateOf("TODAS") }
@@ -362,6 +366,24 @@ fun CitySmartWorksWarehouseTab(
                                     Text("+2h / +20%", fontSize = 10.sp, color = AccentCyan)
                                 }
 
+                                OutlinedButton(
+                                    onClick = {
+                                        CalendarAndSocialApis.scheduleCalendarEvent(
+                                            context = context,
+                                            title = "[${task.category}] ${task.title}",
+                                            description = "${task.description}\nCuadrilla: ${task.assignedCrew} • Presupuesto: ${Formatters.usd(task.budgetUsd)}",
+                                            location = task.sectorName
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                    modifier = Modifier.weight(0.85f)
+                                ) {
+                                    Icon(Icons.Default.CalendarMonth, null, modifier = Modifier.size(14.dp), tint = AccentViolet)
+                                    Spacer(Modifier.width(3.dp))
+                                    Text("Agendar", fontSize = 10.sp, color = AccentViolet)
+                                }
+
                                 if (task.status != "COMPLETADO") {
                                     Button(
                                         onClick = {
@@ -370,7 +392,7 @@ fun CitySmartWorksWarehouseTab(
                                         colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess, contentColor = NexusBg),
                                         shape = RoundedCornerShape(8.dp),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(0.95f)
                                     ) {
                                         Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))

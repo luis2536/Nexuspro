@@ -348,7 +348,9 @@ fun TopOperationalHeader(
 fun NicheSwitcherDialog(
     currentNiche: BusinessNiche,
     onSelectNiche: (BusinessNiche) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    showCitySmartOption: Boolean = false,
+    onOpenCitySmart: () -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -418,6 +420,52 @@ fun NicheSwitcherDialog(
                                     tint = niche.accentColor
                                 )
                             }
+                        }
+                    }
+                }
+
+                if (showCitySmartOption) {
+                    Surface(
+                        color = com.example.ui.theme.AccentCyan.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.2.dp, com.example.ui.theme.AccentCyan.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onDismiss()
+                                onOpenCitySmart()
+                            }
+                            .testTag("niche_option_city_smart")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Perfil E: Gobierno Digital & Municipios",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = com.example.ui.theme.AccentCyan
+                                )
+                                Text(
+                                    text = "City Smart • Alcaldías LOPPM",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = NexusTextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "24 Estados VE, Mapas Live, 7 Agentes IA y Despacho",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NexusTextSecondary
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.AccountBalance,
+                                contentDescription = "Abrir City Smart",
+                                tint = com.example.ui.theme.AccentCyan
+                            )
                         }
                     }
                 }

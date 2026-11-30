@@ -74,6 +74,7 @@ import com.example.R
 import com.example.data.local.UserAccountEntity
 import com.example.data.model.BusinessNiche
 import com.example.data.model.UserRole
+import com.example.ui.components.SyntropyLabsSignatureFooter
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.JetBrainsMono
@@ -537,6 +538,8 @@ fun AuthScreen(
                     }
                 }
             }
+
+            SyntropyLabsSignatureFooter(accentColor = accent)
         }
     }
 }

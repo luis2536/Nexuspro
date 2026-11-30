@@ -16,12 +16,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,8 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ai.MunicipalAiUiState
@@ -57,6 +62,7 @@ import com.example.data.local.ProductEntity
 import com.example.data.local.SocialCampaignEntity
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.NexusBg
@@ -67,6 +73,9 @@ import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
+import com.example.util.CalendarAndSocialApis
+import com.example.util.FacebookGraphResult
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -83,14 +92,20 @@ fun SocialHubSection(
     onShareCampaign: (SocialCampaignEntity) -> Unit,
     onGenerateAiCopy: (productName: String, offerDetails: String, network: String) -> Unit,
     onClearAiState: () -> Unit,
-    onRequireProLicense: (String) -> Unit
+    onRequireProLicense: (String) -> Unit = {},
+    facebookResult: FacebookGraphResult? = null,
+    isFetchingFacebook: Boolean = false,
+    onFetchFacebookGraph: (pageOrHandle: String, accessToken: String) -> Unit = { _, _ -> }
 ) {
+    val context = LocalContext.current
     var whatsapp by remember(config.whatsappHandle) { mutableStateOf(config.whatsappHandle) }
     var instagram by remember(config.instagramHandle) { mutableStateOf(config.instagramHandle) }
     var tiktok by remember(config.tiktokHandle) { mutableStateOf(config.tiktokHandle) }
     var facebook by remember(config.facebookPage) { mutableStateOf(config.facebookPage) }
     var telegram by remember(config.telegramChannel) { mutableStateOf(config.telegramChannel) }
 
+    var fbSearchQuery by remember { mutableStateOf(config.facebookPage.ifBlank { config.businessName }) }
+    var fbGraphToken by remember { mutableStateOf("") }
     var showNewCampaignDialog by remember { mutableStateOf(false) }
 
     Surface(
@@ -276,12 +291,38 @@ fun SocialHubSection(
                                     fontSize = 10.sp,
                                     color = StatusSuccess
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
                                         onClick = { onDeleteCampaign(camp.id) },
                                         modifier = Modifier.size(34.dp)
                                     ) {
                                         Icon(Icons.Default.DeleteOutline, "Eliminar campaña", tint = StatusDanger, modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            CalendarAndSocialApis.scheduleCalendarEvent(
+                                                context = context,
+                                                title = "Campaña: ${camp.title}",
+                                                description = "${camp.message}\nRed: ${camp.targetNetwork} • ${camp.discountBadge}",
+                                                location = config.businessName
+                                            )
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(Icons.Default.Event, "Agendar campaña en Calendario", tint = AccentAmber, modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val waMsg = "🔥 *${camp.title}* [${camp.discountBadge}]\n${camp.message}\n\n🏬 ${config.businessName} • Tasa: ${String.format(Locale.US, "%.2f", config.exchangeRateBs)} Bs/$"
+                                            CalendarAndSocialApis.launchWhatsAppBusinessOrPersonal(
+                                                context = context,
+                                                phoneDigitsRaw = config.whatsappHandle.ifBlank { config.ownerPhone },
+                                                message = waMsg
+                                            )
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Chat, "Enviar por WhatsApp Business", tint = AccentEmerald, modifier = Modifier.size(18.dp))
                                     }
                                     Button(
                                         onClick = { onShareCampaign(camp) },
@@ -293,6 +334,90 @@ fun SocialHubSection(
                                         Text("Publicar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = NexusBorder)
+
+            // Facebook Search & Meta Graph API Explorer
+            Surface(
+                color = NexusCardElevated,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.45f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Public, null, tint = AccentCyan, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Buscador Facebook & Meta Graph API v21.0",
+                            fontFamily = JetBrainsMono,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentCyan
+                        )
+                    }
+                    OutlinedTextField(
+                        value = fbSearchQuery,
+                        onValueChange = { fbSearchQuery = it },
+                        label = { Text("Palabra clave / Página / @usuario") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = fbGraphToken,
+                        onValueChange = { fbGraphToken = it },
+                        label = { Text("Meta Graph Access Token (opcional para API JSON)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { CalendarAndSocialApis.launchFacebookSearch(context, fbSearchQuery) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Search, null, tint = AccentCyan, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Buscar en FB", fontSize = 11.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { onFetchFacebookGraph(fbSearchQuery, fbGraphToken) },
+                            enabled = !isFetchingFacebook,
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = NexusBg),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1.1f)
+                        ) {
+                            Text(if (isFetchingFacebook) "Consultando..." else "Consultar Graph API", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    if (facebookResult != null) {
+                        Surface(
+                            color = NexusCard,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (facebookResult.success) StatusSuccess.copy(alpha = 0.5f) else AccentAmber.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = facebookResult.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = if (facebookResult.success) StatusSuccess else AccentAmber
+                                )
+                                Text(facebookResult.summary, fontSize = 11.sp, color = NexusTextPrimary)
                             }
                         }
                     }
@@ -372,18 +497,14 @@ fun SocialHubSection(
 
                     Button(
                         onClick = {
-                            if (!config.isProLicensed) {
-                                onRequireProLicense("Copywriter IA de Redes Sociales")
-                            } else {
-                                onGenerateAiCopy(
-                                    selectedProduct?.name ?: config.businessName,
-                                    title.ifBlank { badge },
-                                    network
-                                )
-                            }
+                            onGenerateAiCopy(
+                                selectedProduct?.name ?: config.businessName,
+                                title.ifBlank { badge },
+                                network
+                            )
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (config.isProLicensed) AccentViolet else NexusCardElevated,
+                            containerColor = AccentViolet,
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(10.dp),
@@ -392,13 +513,13 @@ fun SocialHubSection(
                             .testTag("social_ai_copywriter_button")
                     ) {
                         Icon(
-                            if (config.isProLicensed) Icons.Default.AutoAwesome else Icons.Default.Lock,
+                            Icons.Default.AutoAwesome,
                             null,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (config.isProLicensed) "Redactar Copy con Gemini IA" else "Copywriter IA (Licencia Pro)",
+                            "Redactar Copy con Gemini IA",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )

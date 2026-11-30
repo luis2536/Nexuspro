@@ -18,9 +18,9 @@ object GeoTrackingUtils {
 
     fun isGoogleMapsKeyConfigured(): Boolean {
         val key = BuildConfig.MAPS_API_KEY.trim()
-        return key.isNotEmpty() &&
-            key != "MY_MAPS_API_KEY" &&
-            !key.startsWith("YOUR_", ignoreCase = true)
+        return key.startsWith("AIza", ignoreCase = false) &&
+            key.length >= 25 &&
+            !key.contains("MY_MAPS_API_KEY", ignoreCase = true)
     }
 
     fun haversineDistanceKm(
@@ -87,6 +87,22 @@ object GeoTrackingUtils {
                 true
             }.getOrDefault(false)
         }
+    }
+
+    fun launchExternalGoogleMapsDirections(
+        context: Context,
+        destLat: Double,
+        destLng: Double
+    ): Boolean {
+        val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$destLat,$destLng&travelmode=driving")
+        return runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            true
+        }.getOrDefault(false)
     }
 
     // Dark obsidian corporate map styling for Google Maps SDK

@@ -3,6 +3,7 @@ package com.example.data.ai
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.util.ensureDefaultFirebaseApp
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
@@ -42,6 +43,21 @@ enum class MunicipalAgentType(
         title = "Agente 1x10, Vivienda, Censo & Pautas",
         subtitle = "Prioriza familias censadas, fallas comunitarias y redacta decreto/pauta oficial",
         badge = "1x10 / PAUTA"
+    ),
+    TERRITORY_GEO_ANALYST(
+        title = "Analista Territorial GPS por Estado y Municipio",
+        subtitle = "Audita cobertura sectorizada, densidad de trabajadores GPS y brechas por parroquia",
+        badge = "GEO / MAPA"
+    ),
+    GROWTH_SOCIAL_AGENT(
+        title = "Estratega Campañas, Redes & WhatsApp Business",
+        subtitle = "Redacta comunicados virales, pautas ciudadanas y agendas operativas de difusión",
+        badge = "CAMPAÑAS"
+    ),
+    EMERGENCY_OPS_COMMANDER(
+        title = "Comandante Sala Situacional & Contingencias",
+        subtitle = "Plan inmediato ante fallas críticas, emergencias viales, lluvia o colapso de aseo",
+        badge = "EMERGENCIA"
     )
 }
 
@@ -87,15 +103,15 @@ sealed interface MunicipalAiUiState {
 
 class CitySmartAiRepository(private val context: Context? = null) {
 
-    private fun ensureFirebaseAppReady() {
-        val ctx = context?.applicationContext ?: return
-        if (FirebaseApp.getApps(ctx).isEmpty()) {
-            FirebaseApp.initializeApp(ctx)
-        }
+    fun ensureFirebaseAppReady(): Boolean {
+        val ctx = context?.applicationContext ?: return FirebaseApp.getApps(context ?: return false).isNotEmpty()
+        return ensureDefaultFirebaseApp(ctx) != null
     }
 
-    private val streamingModel by lazy {
-        ensureFirebaseAppReady()
+    private fun streamingModel() = run {
+        if (!ensureFirebaseAppReady()) {
+            throw IllegalStateException("FirebaseApp no pudo inicializarse en este dispositivo. Verifica google-services.json.")
+        }
         Firebase.ai.generativeModel("gemini-3.8-flash")
     }
 
@@ -135,8 +151,10 @@ class CitySmartAiRepository(private val context: Context? = null) {
         )
     )
 
-    private val structuredModel by lazy {
-        ensureFirebaseAppReady()
+    private fun structuredModel() = run {
+        if (!ensureFirebaseAppReady()) {
+            throw IllegalStateException("FirebaseApp no pudo inicializarse en este dispositivo.")
+        }
         Firebase.ai.generativeModel(
             modelName = "gemini-3.8-flash",
             generationConfig = generationConfig {
@@ -171,8 +189,10 @@ class CitySmartAiRepository(private val context: Context? = null) {
         )
     )
 
-    private val photoDiagnosisModel by lazy {
-        ensureFirebaseAppReady()
+    private fun photoDiagnosisModel() = run {
+        if (!ensureFirebaseAppReady()) {
+            throw IllegalStateException("FirebaseApp no pudo inicializarse en este dispositivo.")
+        }
         Firebase.ai.generativeModel(
             modelName = "gemini-3.8-flash",
             generationConfig = generationConfig {
@@ -183,10 +203,10 @@ class CitySmartAiRepository(private val context: Context? = null) {
     }
 
     fun streamAgentBriefing(prompt: String): Flow<String> = flow {
-        ensureFirebaseAppReady()
+        val model = streamingModel()
         val accumulated = StringBuilder()
         withTimeout(60_000L) {
-            streamingModel.generateContentStream(prompt).collect { chunk ->
+            model.generateContentStream(prompt).collect { chunk ->
                 val text = chunk.text.orEmpty()
                 if (text.isNotEmpty()) {
                     accumulated.append(text)
@@ -226,7 +246,7 @@ class CitySmartAiRepository(private val context: Context? = null) {
             """.trimIndent()
 
             val response = withTimeout(60_000L) {
-                structuredModel.generateContent(prompt)
+                structuredModel().generateContent(prompt)
             }
             val rawJson = response.text
                 ?: throw IllegalStateException("El modelo no generó respuesta JSON estructurada.")
@@ -278,7 +298,7 @@ class CitySmartAiRepository(private val context: Context? = null) {
         try {
             val scaled = scaleBitmapIfNeeded(bitmap, maxDim = 1024)
             val response = withTimeout(60_000L) {
-                photoDiagnosisModel.generateContent(
+                photoDiagnosisModel().generateContent(
                     content {
                         image(scaled)
                         text(

@@ -59,6 +59,8 @@ import com.example.data.local.AppConfigEntity
 import com.example.data.local.UserAccountEntity
 import com.example.data.model.BusinessNiche
 import com.example.data.model.ShiftType
+import com.example.ui.components.SyntropyLabsSignatureFooter
+import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusBorder
@@ -81,6 +83,7 @@ fun ShiftOpeningScreen(
     var selectedNiche by remember(config.activeNicheCode) {
         mutableStateOf(BusinessNiche.fromCode(config.activeNicheCode))
     }
+    var launchCitySmartOnOpen by remember { mutableStateOf(false) }
     var selectedShiftType by remember { mutableStateOf(ShiftType.MORNING) }
     var operatorName by remember(activeUser?.id) {
         mutableStateOf(activeUser?.fullName ?: "Carlos Mendoza")
@@ -91,8 +94,8 @@ fun ShiftOpeningScreen(
         mutableStateOf(String.format(java.util.Locale.US, "%.2f", config.exchangeRateBs))
     }
 
-    val accent = selectedNiche.accentColor
-    val glow = selectedNiche.secondaryGlow
+    val accent = if (launchCitySmartOnOpen) AccentCyan else selectedNiche.accentColor
+    val glow = if (launchCitySmartOnOpen) AccentCyan else selectedNiche.secondaryGlow
 
     Box(
         modifier = Modifier
@@ -203,7 +206,7 @@ fun ShiftOpeningScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BusinessNiche.entries.forEach { niche ->
-                    val isSelected = niche == selectedNiche
+                    val isSelected = !launchCitySmartOnOpen && niche == selectedNiche
                     Surface(
                         color = if (isSelected) niche.accentColor.copy(alpha = 0.16f) else NexusCard,
                         shape = RoundedCornerShape(14.dp),
@@ -213,7 +216,10 @@ fun ShiftOpeningScreen(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedNiche = niche }
+                            .clickable {
+                                launchCitySmartOnOpen = false
+                                selectedNiche = niche
+                            }
                             .testTag("open_niche_${niche.code}")
                     ) {
                         Row(
@@ -247,6 +253,54 @@ fun ShiftOpeningScreen(
                                     tint = niche.accentColor
                                 )
                             }
+                        }
+                    }
+                }
+
+                if (showCitySmartButton) {
+                    Surface(
+                        color = if (launchCitySmartOnOpen) AccentCyan.copy(alpha = 0.18f) else NexusCard,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            width = if (launchCitySmartOnOpen) 1.6.dp else 1.dp,
+                            color = if (launchCitySmartOnOpen) AccentCyan else AccentCyan.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                launchCitySmartOnOpen = true
+                            }
+                            .testTag("open_niche_city_smart")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Perfil E: Gobierno Digital & Municipios",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AccentCyan
+                                )
+                                Text(
+                                    text = "City Smart • Alcaldías LOPPM (24 Estados)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = NexusTextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Mapas Live por sector, 7 Agentes IA Gemini, Aseo, Obras y Nómina",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NexusTextSecondary
+                                )
+                            }
+                            Icon(
+                                imageVector = if (launchCitySmartOnOpen) Icons.Default.CheckCircle else Icons.Default.AccountBalance,
+                                contentDescription = "City Smart Alcaldías",
+                                tint = AccentCyan
+                            )
                         }
                     }
                 }
@@ -364,12 +418,15 @@ fun ShiftOpeningScreen(
                         .coerceAtLeast(0.01)
                     onOpenShift(
                         selectedShiftType,
-                        operatorName.ifBlank { "Operador Principal" },
+                        operatorName.ifBlank { if (launchCitySmartOnOpen) "Despacho Alcaldía" else "Operador Principal" },
                         usd,
                         bs,
                         rate,
                         selectedNiche
                     )
+                    if (launchCitySmartOnOpen && showCitySmartButton) {
+                        onOpenCitySmartPilot()
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = NexusBg),
                 shape = RoundedCornerShape(14.dp),
@@ -378,16 +435,16 @@ fun ShiftOpeningScreen(
                     .height(54.dp)
                     .testTag("open_shift_submit_button")
             ) {
-                Icon(Icons.Default.LockOpen, null)
+                Icon(if (launchCitySmartOnOpen) Icons.Default.AccountBalance else Icons.Default.LockOpen, null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "ABRIR TURNO OPERATIVO",
+                    text = if (launchCitySmartOnOpen) "ENTRAR A CITY SMART • ALCALDÍA" else "ABRIR TURNO OPERATIVO",
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
             }
 
-            if (showCitySmartButton) {
+            if (showCitySmartButton && !launchCitySmartOnOpen) {
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
                         val usd = initialCashUsd.replace(",", ".").toDoubleOrNull() ?: 0.0
@@ -405,22 +462,24 @@ fun ShiftOpeningScreen(
                         onOpenCitySmartPilot()
                     },
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, com.example.ui.theme.AccentCyan.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                         .testTag("open_city_smart_pilot_button")
                 ) {
-                    Icon(Icons.Default.AccountBalance, null, tint = com.example.ui.theme.AccentCyan, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.AccountBalance, null, tint = AccentCyan, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "ABRIR CITY SMART • ALCALDÍA LOPPM",
+                        text = "ACCESO DIRECTO CITY SMART • LOPPM",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = com.example.ui.theme.AccentCyan
+                        color = AccentCyan
                     )
                 }
             }
+
+            SyntropyLabsSignatureFooter(accentColor = accent)
         }
     }
 }

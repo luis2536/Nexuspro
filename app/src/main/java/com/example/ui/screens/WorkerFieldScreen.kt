@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,21 +30,31 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -64,12 +77,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.data.local.MunicipalSectorEntity
 import com.example.data.local.MunicipalTaskEntity
 import com.example.data.local.MunicipalWorkerEntity
 import com.example.data.local.UserAccountEntity
+import com.example.data.model.VenezuelaMunicipality
+import com.example.data.model.VenezuelaState
+import com.example.data.model.VenezuelaTerritoryData
+import com.example.ui.components.SyntropyLabsSignatureFooter
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
@@ -82,9 +101,13 @@ import com.example.ui.theme.NexusTextPrimary
 import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
+import com.example.util.CalendarAndSocialApis
 import com.example.util.GeoTrackingUtils
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkerFieldScreen(
     activeUser: UserAccountEntity,
@@ -96,7 +119,14 @@ fun WorkerFieldScreen(
     onLogout: () -> Unit,
     onWorkerCheckIn: (worker: MunicipalWorkerEntity, status: String, addHours: Double, lat: Double, lng: Double, note: String) -> Unit,
     onUpdateTaskProgress: (task: MunicipalTaskEntity, status: String, progressPct: Int, addHours: Double, photoUri: String) -> Unit,
-    onSubmitFaultReport: (category: String, sector: MunicipalSectorEntity, title: String, desc: String, photoUri: String) -> Unit
+    onSubmitFaultReport: (category: String, sector: MunicipalSectorEntity, title: String, desc: String, photoUri: String) -> Unit,
+    activeStateId: String = "miranda",
+    activeMunicipalityId: String = "chacao",
+    centralSyncStatus: String = "Listo • Room Local + Servidor Central",
+    isSyncingCentral: Boolean = false,
+    onSyncTerritory: (VenezuelaState, VenezuelaMunicipality) -> Unit = { _, _ -> },
+    onSyncCentralServer: () -> Unit = {},
+    onNotify: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val myWorker = remember(workers, activeUser) {
@@ -104,9 +134,78 @@ fun WorkerFieldScreen(
             ?: workers.firstOrNull()
     }
 
+    var selectedState by remember(activeStateId) {
+        mutableStateOf(VenezuelaTerritoryData.findState(activeStateId))
+    }
+    var selectedMun by remember(activeStateId, activeMunicipalityId) {
+        mutableStateOf(VenezuelaTerritoryData.findMunicipality(selectedState.id, activeMunicipalityId))
+    }
+    var stateDropdownExpanded by remember { mutableStateOf(false) }
+    var munDropdownExpanded by remember { mutableStateOf(false) }
+
     var showCheckInDialog by remember { mutableStateOf(false) }
     var showFaultDialog by remember { mutableStateOf(false) }
     var taskToUpdate by remember { mutableStateOf<MunicipalTaskEntity?>(null) }
+
+    @SuppressLint("MissingPermission")
+    fun captureDeviceGpsForWorker(worker: MunicipalWorkerEntity) {
+        val fused = LocationServices.getFusedLocationProviderClient(context)
+        fused.lastLocation.addOnSuccessListener { loc ->
+            if (loc != null) {
+                onWorkerCheckIn(
+                    worker,
+                    "EN_CAMPO",
+                    0.0,
+                    loc.latitude,
+                    loc.longitude,
+                    "GPS real capturado (${selectedMun.name})"
+                )
+            } else {
+                fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                    .addOnSuccessListener { fresh ->
+                        if (fresh != null) {
+                            onWorkerCheckIn(
+                                worker,
+                                "EN_CAMPO",
+                                0.0,
+                                fresh.latitude,
+                                fresh.longitude,
+                                "GPS alta precisión (${selectedMun.name})"
+                            )
+                        } else {
+                            val sec = sectors.firstOrNull { it.id == worker.sectorId } ?: sectors.firstOrNull()
+                            val lat = sec?.lat ?: selectedMun.lat
+                            val lng = sec?.lng ?: selectedMun.lng
+                            onWorkerCheckIn(
+                                worker,
+                                "EN_CAMPO",
+                                0.0,
+                                lat,
+                                lng,
+                                "Check-in geocodificado en ${selectedMun.name}"
+                            )
+                        }
+                    }
+                    .addOnFailureListener {
+                        onNotify("No se pudo obtener señal GPS del dispositivo")
+                    }
+            }
+        }.addOnFailureListener {
+            onNotify("Activa el GPS del equipo para capturar coordenadas exactas")
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted && myWorker != null) {
+            captureDeviceGpsForWorker(myWorker)
+        } else {
+            onNotify("Permiso de ubicación requerido para telemetría GPS real")
+        }
+    }
 
     Scaffold(
         containerColor = NexusBg,
@@ -141,10 +240,12 @@ fun WorkerFieldScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "$liveClockText • Modo Campo (Sin acceso a BD / Finanzas)",
+                                text = "$liveClockText • ${selectedMun.name}, ${selectedState.name} (Solo Campo)",
                                 fontFamily = JetBrainsMono,
                                 fontSize = 10.sp,
-                                color = NexusTextSecondary
+                                color = NexusTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         IconButton(onClick = onLogout, modifier = Modifier.testTag("worker_logout_button")) {
@@ -165,6 +266,141 @@ fun WorkerFieldScreen(
                 .navigationBarsPadding()
                 .background(NexusBg)
         ) {
+            // 0. Validated State -> Municipality Territory Sync Card
+            item {
+                Surface(
+                    color = NexusCard,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Public, null, tint = AccentCyan, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "UBICACIÓN DE TRABAJO • SERVIDOR CENTRAL",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AccentCyan
+                                )
+                            }
+                            if (isSyncingCentral) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = AccentEmerald)
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExposedDropdownMenuBox(
+                                expanded = stateDropdownExpanded,
+                                onExpandedChange = { stateDropdownExpanded = !stateDropdownExpanded },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedState.name,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    singleLine = true,
+                                    label = { Text("1. Estado", fontSize = 11.sp) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateDropdownExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                                        .fillMaxWidth()
+                                        .testTag("worker_state_dropdown")
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = stateDropdownExpanded,
+                                    onDismissRequest = { stateDropdownExpanded = false }
+                                ) {
+                                    VenezuelaTerritoryData.STATES.forEach { st ->
+                                        DropdownMenuItem(
+                                            text = { Text(st.name, fontSize = 13.sp) },
+                                            onClick = {
+                                                selectedState = st
+                                                selectedMun = st.municipalities.first()
+                                                stateDropdownExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            ExposedDropdownMenuBox(
+                                expanded = munDropdownExpanded,
+                                onExpandedChange = { munDropdownExpanded = !munDropdownExpanded },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedMun.name,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    singleLine = true,
+                                    label = { Text("2. Municipio", fontSize = 11.sp) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = munDropdownExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                                        .fillMaxWidth()
+                                        .testTag("worker_municipality_dropdown")
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = munDropdownExpanded,
+                                    onDismissRequest = { munDropdownExpanded = false }
+                                ) {
+                                    selectedState.municipalities.forEach { mun ->
+                                        DropdownMenuItem(
+                                            text = { Text(mun.name, fontSize = 13.sp) },
+                                            onClick = {
+                                                selectedMun = mun
+                                                munDropdownExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onSyncTerritory(selectedState, selectedMun) },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = NexusBg),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .testTag("worker_sync_territory_button")
+                            ) {
+                                Icon(Icons.Default.CloudSync, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Validar Municipio", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onSyncCentralServer,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Push Central", fontSize = 11.sp, color = AccentEmerald, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+
+                        Text(
+                            text = centralSyncStatus,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            color = NexusTextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
             // 1. My Field Status & Check-in Card
             if (myWorker != null) {
                 item {
@@ -179,7 +415,7 @@ fun WorkerFieldScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text("MI FICHA DE CAMPO", fontFamily = JetBrainsMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = AccentCyan)
                                     Text("${myWorker.roleType} • ${myWorker.sectorName}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NexusTextPrimary)
                                 }
@@ -199,30 +435,64 @@ fun WorkerFieldScreen(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Default.LocationOn, null, tint = AccentAmber, modifier = Modifier.size(14.dp))
-                                Text("GPS: ${GeoTrackingUtils.formatCoords(myWorker.lat, myWorker.lng)} • ${String.format(Locale.US, "%.1f", myWorker.hoursWorkedPeriod)}h acumuladas", fontFamily = JetBrainsMono, fontSize = 11.sp, color = NexusTextSecondary)
+                                Text(
+                                    text = "GPS: ${GeoTrackingUtils.formatCoords(myWorker.lat, myWorker.lng)} • ${String.format(Locale.US, "%.1f", myWorker.hoursWorkedPeriod)}h",
+                                    fontFamily = JetBrainsMono,
+                                    fontSize = 11.sp,
+                                    color = NexusTextSecondary
+                                )
                             }
                             Text("Bitácora: ${myWorker.lastNote}", fontSize = 12.sp, color = NexusTextPrimary)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Button(
                                     onClick = { showCheckInDialog = true },
                                     colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = NexusBg),
                                     shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                     modifier = Modifier.weight(1f).testTag("worker_self_checkin_button")
                                 ) {
-                                    Icon(Icons.Default.Schedule, null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Schedule, null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Estado / +Horas", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Check-In", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val fineOk = ContextCompat.checkSelfPermission(
+                                            context, Manifest.permission.ACCESS_FINE_LOCATION
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        val coarseOk = ContextCompat.checkSelfPermission(
+                                            context, Manifest.permission.ACCESS_COARSE_LOCATION
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (fineOk || coarseOk) {
+                                            captureDeviceGpsForWorker(myWorker)
+                                        } else {
+                                            locationPermissionLauncher.launch(
+                                                arrayOf(
+                                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                                )
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f).testTag("worker_capture_gps_button")
+                                ) {
+                                    Icon(Icons.Default.MyLocation, null, tint = AccentAmber, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("GPS Real", fontSize = 11.sp, color = AccentAmber, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = {
                                         GeoTrackingUtils.launchExternalGoogleMaps(context, myWorker.lat, myWorker.lng, myWorker.sectorName)
                                     },
                                     shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.Map, null, tint = AccentEmerald, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Map, null, tint = AccentEmerald, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Google Maps", fontSize = 11.sp, color = AccentEmerald, fontWeight = FontWeight.Bold)
+                                    Text("Maps", fontSize = 11.sp, color = AccentEmerald, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
                         }
@@ -269,7 +539,8 @@ fun WorkerFieldScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${task.category} • ${task.sectorName}", fontFamily = JetBrainsMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = AccentCyan)
+                            Text("${task.category} • ${task.sectorName}", fontFamily = JetBrainsMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = AccentCyan, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(6.dp))
                             Text("${task.progressPct}% • ${task.status}", fontFamily = JetBrainsMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StatusSuccess)
                         }
                         Text(task.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NexusTextPrimary)
@@ -285,30 +556,53 @@ fun WorkerFieldScreen(
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
                                 onClick = { taskToUpdate = task },
                                 shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Engineering, null, tint = AccentCyan, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Engineering, null, tint = AccentCyan, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Reportar Avance", fontSize = 11.sp, color = AccentCyan)
+                                Text("Avance", fontSize = 11.sp, color = AccentCyan, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
-                                    GeoTrackingUtils.launchExternalGoogleMaps(context, task.lat, task.lng, task.title)
+                                    CalendarAndSocialApis.scheduleCalendarEvent(
+                                        context = context,
+                                        title = "[${task.category}] ${task.title}",
+                                        description = "${task.description}\nCuadrilla: ${task.assignedCrew}\nSector: ${task.sectorName}",
+                                        location = "${task.sectorName}, ${selectedMun.name}"
+                                    )
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(0.9f)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Map, null, tint = AccentEmerald, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Event, null, tint = AccentAmber, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Google Maps", fontSize = 11.sp, color = AccentEmerald)
+                                Text("Agendar", fontSize = 11.sp, color = AccentAmber, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    GeoTrackingUtils.launchExternalGoogleMapsDirections(context, task.lat, task.lng)
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Map, null, tint = AccentEmerald, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Ruta", fontSize = 11.sp, color = AccentEmerald, maxLines = 1)
                             }
                         }
                     }
                 }
+            }
+
+            item {
+                SyntropyLabsSignatureFooter(accentColor = AccentAmber)
             }
         }
     }
@@ -442,7 +736,7 @@ fun WorkerFieldScreen(
 
     // Worker Fault Report Dialog
     if (showFaultDialog && sectors.isNotEmpty()) {
-        var selectedSector by remember { mutableStateOf(sectors.first()) }
+        var selectedSector by remember(sectors) { mutableStateOf(sectors.first()) }
         var category by remember { mutableStateOf("FALLA") }
         var title by remember { mutableStateOf("") }
         var description by remember { mutableStateOf("") }

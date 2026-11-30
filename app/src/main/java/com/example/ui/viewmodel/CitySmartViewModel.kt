@@ -29,6 +29,8 @@ import com.example.data.local.NexusRepository
 import com.example.data.model.GovernmentLevel
 import com.example.data.model.VenezuelaMunicipality
 import com.example.data.model.VenezuelaState
+import com.example.data.model.VenezuelaTerritoryData
+import com.example.util.CentralServerSyncEngine
 import com.example.util.Formatters
 import com.example.util.MunicipalAnalyticsEngine
 import com.example.util.MunicipalDecisionSummary
@@ -89,8 +91,16 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
     private val _autoWatchEnabled = MutableStateFlow(true)
     val autoWatchEnabled: StateFlow<Boolean> = _autoWatchEnabled.asStateFlow()
 
+    private val _centralSyncStatus = MutableStateFlow("Listo • Room local + Servidor Central")
+    val centralSyncStatus: StateFlow<String> = _centralSyncStatus.asStateFlow()
+
+    private val _isSyncingCentral = MutableStateFlow(false)
+    val isSyncingCentral: StateFlow<Boolean> = _isSyncingCentral.asStateFlow()
+
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 10)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
+
+    fun isFirebaseAiReady(): Boolean = aiRepository.ensureFirebaseAppReady()
 
     val config: StateFlow<AppConfigEntity> = repository.configFlow
         .map { it ?: DemoDataSeeder.defaultConfig() }
@@ -223,8 +233,38 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val sector = repository.syncTerritoryJurisdictionSectors(level.code, state, municipality)
             _selectedSectorId.value = sector.id
-            _snackbarEvents.tryEmit("Territorio activo: ${level.label} • ${municipality.name}, ${state.name}")
+            _snackbarEvents.tryEmit("Territorio validado: ${level.label} • ${municipality.name}, ${state.name} (4 subsectores)")
+            syncCentralServerInternal("ADMIN_TERRITORY_SYNC")
         }
+    }
+
+    fun syncWithCentralServer(nodeType: String = "ADMIN_CITY_SMART") {
+        viewModelScope.launch {
+            syncCentralServerInternal(nodeType)
+        }
+    }
+
+    private suspend fun syncCentralServerInternal(nodeType: String) {
+        _isSyncingCentral.value = true
+        val cfg = config.value
+        val state = VenezuelaTerritoryData.findState(cfg.activeStateId)
+        val municipality = VenezuelaTerritoryData.findMunicipality(state.id, cfg.activeMunicipalityId)
+        val govLevel = GovernmentLevel.fromCode(cfg.activeGovLevel)
+        val payload = CentralServerSyncEngine.buildCentralSyncPayload(
+            nodeType = nodeType,
+            operatorName = govLevel.label,
+            businessName = cfg.businessName,
+            govLevel = govLevel,
+            state = state,
+            municipality = municipality,
+            sectors = sectors.value,
+            workers = workers.value,
+            tasks = tasks.value
+        )
+        val res = CentralServerSyncEngine.pushTelemetryToCentralServer(cfg.webhookUrl, payload)
+        _centralSyncStatus.value = res.message
+        _isSyncingCentral.value = false
+        _snackbarEvents.tryEmit(res.message)
     }
 
     fun updateSectorReportAndWaste(
@@ -749,6 +789,36 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
                     1) Ranking de fallas prioritarias y zonas de censo/vivienda por atender.
                     2) Borrador listo para publicar de una Pauta Oficial / Comunicado del Alcalde para redes y WhatsApp.
                 """.trimIndent()
+
+                MunicipalAgentType.TERRITORY_GEO_ANALYST -> """
+                    Actúa como Analista Geoespacial y Territorial de Venezuela para City Smart.
+                    Analiza la jurisdicción activa (Estado/Municipio/Sectores), coordenadas GPS de cuadrillas y estadísticas sectorizadas:
+                    $contextSummary
+                    ${if (customQuestion.isNotBlank()) "Consulta geográfica: $customQuestion" else ""}
+                    Entrega:
+                    1) Mapa de calor textual de brechas de aseo, obras y fallas por cada subsector.
+                    2) Reubicación GPS sugerida de supervisores y trabajadores para cubrir 100% del municipio.
+                """.trimIndent()
+
+                MunicipalAgentType.GROWTH_SOCIAL_AGENT -> """
+                    Actúa como Director de Comunicación Digital, WhatsApp Business, Facebook e Instagram de la gestión.
+                    Contexto actual:
+                    $contextSummary
+                    ${if (customQuestion.isNotBlank()) "Campaña solicitada: $customQuestion" else ""}
+                    Entrega:
+                    1) Copy listo para WhatsApp Business y Facebook anunciando logros, rutas de aseo y obras.
+                    2) Cronograma de 3 acciones para agendar en Google Calendar esta semana.
+                """.trimIndent()
+
+                MunicipalAgentType.EMERGENCY_OPS_COMMANDER -> """
+                    Actúa como Comandante de Sala Situacional y Contingencias Municipales.
+                    Contexto en vivo:
+                    $contextSummary
+                    ${if (customQuestion.isNotBlank()) "Incidente reportado: $customQuestion" else ""}
+                    Entrega protocolo de respuesta inmediata:
+                    1) Primeros 60 minutos por sector crítico y personal de guardia disponible.
+                    2) Insumos de Almacén Municipal a movilizar y orden de despacho directo.
+                """.trimIndent()
             }
 
             try {
@@ -874,9 +944,14 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
         val currentDepts = departments.value
         val currentAlerts = alerts.value.filter { !it.isAcknowledged }
         val summary = decisionSummary.value
-        val rate = config.value.exchangeRateBs
+        val cfg = config.value
+        val rate = cfg.exchangeRateBs
+        val activeState = VenezuelaTerritoryData.findState(cfg.activeStateId)
+        val activeMun = VenezuelaTerritoryData.findMunicipality(activeState.id, cfg.activeMunicipalityId)
+        val activeGov = GovernmentLevel.fromCode(cfg.activeGovLevel)
 
         return buildString {
+            appendLine("Jurisdicción Activa: ${activeGov.label} | Estado: ${activeState.name} (${activeState.region}) | Municipio: ${activeMun.name} (${activeMun.lat}, ${activeMun.lng})")
             appendLine("Tasa BCV: $rate Bs/USD | Índice Salud Municipal: ${summary.healthScore}/100 (${summary.healthGrade})")
             appendLine("Hacienda LOPPM: Ingresos Propios=$${summary.fiscal.ownTaxRevenueUsd}, Situado=$${summary.fiscal.situadoRevenueUsd}, Egresos=$${summary.fiscal.totalExpensesUsd}, Balance Neto=$${summary.fiscal.netFiscalBalanceUsd} (${summary.fiscal.fiscalHealthLabel})")
             appendLine("Alarmas Activas (${currentAlerts.size}):")
