@@ -1,0 +1,14 @@
+{
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8085
+    }
+  },
+  "firestore": [
+    {
+      "database": "ai-studio-android-nexusops-c812fd9e-485a-4678-8cd8-92780fb90e65",
+      "rules": "firestore.rules"
+    }
+  ]
+}

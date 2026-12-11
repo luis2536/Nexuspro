@@ -1,0 +1,269 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'ramossilvaluisgerardo@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_.-]+$');
+    }
+
+    function isStrLen(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isRecentServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidNiche(code) {
+      return code in ['RESTAURANT', 'WATER_PLANT', 'RETAIL', 'SERVICES'];
+    }
+
+    function isValidGovLevel(level) {
+      return level in ['PRESIDENTE', 'GOBERNADOR', 'ALCALDE'];
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ===============================================================
+    // Entity Validators
+    // ===============================================================
+
+    function isValidUserProfile(d, userId, isCreate) {
+      let allowedKeys = [
+        'uid', 'email', 'displayName', 'photoUrl', 'companyName',
+        'roleLabel', 'nicheCode', 'activeGovLevel', 'activeStateId',
+        'activeMunicipalityId', 'exchangeRateBs', 'proLicensed',
+        'licenseCode', 'createdAt', 'updatedAt'
+      ];
+      return d.keys().hasAll(allowedKeys)
+        && d.keys().hasOnly(allowedKeys)
+        && d.uid == userId
+        && isStrLen(d.email, 0, 180)
+        && isStrLen(d.displayName, 1, 120)
+        && isStrLen(d.photoUrl, 0, 500)
+        && isStrLen(d.companyName, 1, 120)
+        && isStrLen(d.roleLabel, 1, 80)
+        && isValidNiche(d.nicheCode)
+        && isValidGovLevel(d.activeGovLevel)
+        && isStrLen(d.activeStateId, 1, 64)
+        && isStrLen(d.activeMunicipalityId, 1, 64)
+        && (d.exchangeRateBs is number) && d.exchangeRateBs > 0 && d.exchangeRateBs <= 1000000
+        && d.proLicensed is bool
+        && isStrLen(d.licenseCode, 0, 32)
+        && isRecentServerTimestamp(d.updatedAt)
+        && (isCreate
+          ? isRecentServerTimestamp(d.createdAt)
+          : (d.createdAt == existing().createdAt));
+    }
+
+    function isValidSectorDoc(d, isCreate) {
+      let allowedKeys = [
+        'zoneCode', 'name', 'lat', 'lng', 'supervisorName',
+        'totalWorkers', 'activeWorkersNow', 'wasteStatus',
+        'wasteProgressPct', 'householdsCensused', 'activeWorksCount',
+        'openFaultsCount', 'latestReportTitle', 'createdAt', 'updatedAt'
+      ];
+      return d.keys().hasAll(allowedKeys)
+        && d.keys().hasOnly(allowedKeys)
+        && isStrLen(d.zoneCode, 1, 32)
+        && isStrLen(d.name, 1, 120)
+        && (d.lat is number) && d.lat >= -90 && d.lat <= 90
+        && (d.lng is number) && d.lng >= -180 && d.lng <= 180
+        && isStrLen(d.supervisorName, 1, 120)
+        && d.totalWorkers is int && d.totalWorkers >= 0 && d.totalWorkers <= 100000
+        && d.activeWorkersNow is int && d.activeWorkersNow >= 0 && d.activeWorkersNow <= 100000
+        && d.wasteStatus in ['PENDIENTE', 'EN_RUTA', 'COMPLETADO']
+        && d.wasteProgressPct is int && d.wasteProgressPct >= 0 && d.wasteProgressPct <= 100
+        && d.householdsCensused is int && d.householdsCensused >= 0 && d.householdsCensused <= 1000000
+        && d.activeWorksCount is int && d.activeWorksCount >= 0 && d.activeWorksCount <= 10000
+        && d.openFaultsCount is int && d.openFaultsCount >= 0 && d.openFaultsCount <= 10000
+        && isStrLen(d.latestReportTitle, 0, 200)
+        && isRecentServerTimestamp(d.updatedAt)
+        && (isCreate
+          ? isRecentServerTimestamp(d.createdAt)
+          : (d.createdAt == existing().createdAt));
+    }
+
+    function isValidTaskDoc(d, isCreate) {
+      let allowedKeys = [
+        'category', 'sectorId', 'sectorName', 'title', 'description',
+        'priority', 'status', 'progressPct', 'budgetUsd', 'createdAt', 'updatedAt'
+      ];
+      return d.keys().hasAll(allowedKeys)
+        && d.keys().hasOnly(allowedKeys)
+        && d.category in ['OBRA', 'BASURA', 'FALLA', 'VIVIENDA_CENSO', 'PAUTA']
+        && isStrLen(d.sectorId, 1, 128)
+        && isStrLen(d.sectorName, 1, 120)
+        && isStrLen(d.title, 1, 180)
+        && isStrLen(d.description, 0, 2000)
+        && d.priority in ['CRITICA', 'ALTA', 'MEDIA']
+        && d.status in ['REPORTADO', 'EN_PROGRESO', 'COMPLETADO']
+        && d.progressPct is int && d.progressPct >= 0 && d.progressPct <= 100
+        && (d.budgetUsd is number) && d.budgetUsd >= 0 && d.budgetUsd <= 100000000
+        && isRecentServerTimestamp(d.updatedAt)
+        && (isCreate
+          ? isRecentServerTimestamp(d.createdAt)
+          : (d.createdAt == existing().createdAt));
+    }
+
+    function isValidTransactionDoc(d) {
+      let allowedKeys = [
+        'ticketNumber', 'nicheCode', 'customerName', 'totalUsd',
+        'totalBs', 'exchangeRate', 'paymentSummary', 'createdAt'
+      ];
+      return d.keys().hasAll(allowedKeys)
+        && d.keys().hasOnly(allowedKeys)
+        && isStrLen(d.ticketNumber, 1, 40)
+        && isValidNiche(d.nicheCode)
+        && isStrLen(d.customerName, 1, 120)
+        && (d.totalUsd is number) && d.totalUsd >= 0 && d.totalUsd <= 10000000
+        && (d.totalBs is number) && d.totalBs >= 0 && d.totalBs <= 100000000000
+        && (d.exchangeRate is number) && d.exchangeRate > 0 && d.exchangeRate <= 1000000
+        && isStrLen(d.paymentSummary, 1, 500)
+        && isRecentServerTimestamp(d.createdAt);
+    }
+
+    function isValidCampaignDoc(d, isCreate) {
+      let allowedKeys = [
+        'nicheCode', 'title', 'message', 'discountBadge', 'targetNetwork',
+        'activeCampaign', 'sharesCount', 'createdAt', 'updatedAt'
+      ];
+      return d.keys().hasAll(allowedKeys)
+        && d.keys().hasOnly(allowedKeys)
+        && isValidNiche(d.nicheCode)
+        && isStrLen(d.title, 1, 140)
+        && isStrLen(d.message, 1, 2000)
+        && isStrLen(d.discountBadge, 1, 40)
+        && isStrLen(d.targetNetwork, 1, 60)
+        && d.activeCampaign is bool
+        && d.sharesCount is int && d.sharesCount >= 0 && d.sharesCount <= 1000000
+        && isRecentServerTimestamp(d.updatedAt)
+        && (isCreate
+          ? isRecentServerTimestamp(d.createdAt)
+          : (d.createdAt == existing().createdAt));
+    }
+
+    function isValidAiLogDoc(d) {
+      let allowedKeys = ['mode', 'modelName', 'prompt', 'responsePreview', 'createdAt'];
+      return d.keys().hasAll(allowedKeys)
+        && d.keys().hasOnly(allowedKeys)
+        && d.mode in ['CHAT', 'SEARCH', 'MAPS', 'IMAGE', 'AUDIO']
+        && isStrLen(d.modelName, 1, 80)
+        && isStrLen(d.prompt, 1, 4000)
+        && isStrLen(d.responsePreview, 0, 8000)
+        && isRecentServerTimestamp(d.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId)
+        && (isOwner(userId) || isBootstrappedAdmin())
+        && isValidUserProfile(request.resource.data, userId, true);
+      allow update: if isValidId(userId)
+        && (isOwner(userId) || isBootstrappedAdmin())
+        && request.resource.data.diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'photoUrl', 'companyName', 'roleLabel',
+          'nicheCode', 'activeGovLevel', 'activeStateId', 'activeMunicipalityId',
+          'exchangeRateBs', 'proLicensed', 'licenseCode', 'updatedAt'
+        ])
+        && isValidUserProfile(request.resource.data, userId, false);
+      allow delete: if isBootstrappedAdmin();
+
+      match /sectors/{sectorId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(sectorId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && isValidSectorDoc(request.resource.data, true);
+        allow update: if isValidId(userId) && isValidId(sectorId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && request.resource.data.diff(existing()).affectedKeys().hasOnly([
+            'zoneCode', 'name', 'lat', 'lng', 'supervisorName',
+            'totalWorkers', 'activeWorkersNow', 'wasteStatus',
+            'wasteProgressPct', 'householdsCensused', 'activeWorksCount',
+            'openFaultsCount', 'latestReportTitle', 'updatedAt'
+          ])
+          && isValidSectorDoc(request.resource.data, false);
+        allow delete: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      }
+
+      match /tasks/{taskId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(taskId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && isValidTaskDoc(request.resource.data, true);
+        allow update: if isValidId(userId) && isValidId(taskId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && request.resource.data.diff(existing()).affectedKeys().hasOnly([
+            'category', 'sectorId', 'sectorName', 'title', 'description',
+            'priority', 'status', 'progressPct', 'budgetUsd', 'updatedAt'
+          ])
+          && isValidTaskDoc(request.resource.data, false);
+        allow delete: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      }
+
+      match /transactions/{txId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(txId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && isValidTransactionDoc(request.resource.data);
+        allow update: if false;
+        allow delete: if isBootstrappedAdmin();
+      }
+
+      match /campaigns/{campaignId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(campaignId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && isValidCampaignDoc(request.resource.data, true);
+        allow update: if isValidId(userId) && isValidId(campaignId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && request.resource.data.diff(existing()).affectedKeys().hasOnly([
+            'nicheCode', 'title', 'message', 'discountBadge', 'targetNetwork',
+            'activeCampaign', 'sharesCount', 'updatedAt'
+          ])
+          && isValidCampaignDoc(request.resource.data, false);
+        allow delete: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      }
+
+      match /aiLogs/{logId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(logId)
+          && (isOwner(userId) || isBootstrappedAdmin())
+          && isValidAiLogDoc(request.resource.data);
+        allow update: if false;
+        allow delete: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      }
+    }
+
+    // Global deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

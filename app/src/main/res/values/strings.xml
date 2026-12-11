@@ -2,4 +2,8 @@
     <string name="app_name">Nexus Ops Pro</string>
     <string name="status_local_db_active">Local DB Activa • Wi-Fi Local</string>
     <string name="action_close_shift">CERRAR TURNO</string>
+    <string name="google_sign_in_cta">Continuar con Google</string>
+    <string name="cloud_sync_label">Cloud Firestore Activo</string>
+    <string name="ai_studio_title">Estudio IA Gemini</string>
+    <string name="twin_3d_title">Gemelo Digital 3D (Three.js)</string>
 </resources>

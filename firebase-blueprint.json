@@ -1,0 +1,205 @@
+{
+  "databaseId": "ai-studio-android-nexusops-c812fd9e-485a-4678-8cd8-92780fb90e65",
+  "entities": {
+    "UserProfileDoc": {
+      "title": "UserProfileDoc",
+      "description": "Authenticated user profile, workspace niche, territory scope, and license state",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "companyName": { "type": "string" },
+        "roleLabel": { "type": "string" },
+        "nicheCode": { "type": "string", "enum": ["RESTAURANT", "WATER_PLANT", "RETAIL", "SERVICES"] },
+        "activeGovLevel": { "type": "string", "enum": ["PRESIDENTE", "GOBERNADOR", "ALCALDE"] },
+        "activeStateId": { "type": "string" },
+        "activeMunicipalityId": { "type": "string" },
+        "exchangeRateBs": { "type": "number" },
+        "proLicensed": { "type": "boolean" },
+        "licenseCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoUrl",
+        "companyName",
+        "roleLabel",
+        "nicheCode",
+        "activeGovLevel",
+        "activeStateId",
+        "activeMunicipalityId",
+        "exchangeRateBs",
+        "proLicensed",
+        "licenseCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SectorSyncDoc": {
+      "title": "SectorSyncDoc",
+      "description": "Municipal sector telemetry synced from City Smart",
+      "type": "object",
+      "properties": {
+        "zoneCode": { "type": "string" },
+        "name": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "supervisorName": { "type": "string" },
+        "totalWorkers": { "type": "integer" },
+        "activeWorkersNow": { "type": "integer" },
+        "wasteStatus": { "type": "string", "enum": ["PENDIENTE", "EN_RUTA", "COMPLETADO"] },
+        "wasteProgressPct": { "type": "integer" },
+        "householdsCensused": { "type": "integer" },
+        "activeWorksCount": { "type": "integer" },
+        "openFaultsCount": { "type": "integer" },
+        "latestReportTitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "zoneCode",
+        "name",
+        "lat",
+        "lng",
+        "supervisorName",
+        "totalWorkers",
+        "activeWorkersNow",
+        "wasteStatus",
+        "wasteProgressPct",
+        "householdsCensused",
+        "activeWorksCount",
+        "openFaultsCount",
+        "latestReportTitle",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TaskSyncDoc": {
+      "title": "TaskSyncDoc",
+      "description": "Municipal works, faults, waste, census, or pauta tasks",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["OBRA", "BASURA", "FALLA", "VIVIENDA_CENSO", "PAUTA"] },
+        "sectorId": { "type": "string" },
+        "sectorName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string", "enum": ["CRITICA", "ALTA", "MEDIA"] },
+        "status": { "type": "string", "enum": ["REPORTADO", "EN_PROGRESO", "COMPLETADO"] },
+        "progressPct": { "type": "integer" },
+        "budgetUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "category",
+        "sectorId",
+        "sectorName",
+        "title",
+        "description",
+        "priority",
+        "status",
+        "progressPct",
+        "budgetUsd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransactionSyncDoc": {
+      "title": "TransactionSyncDoc",
+      "description": "POS & Client Portal sales transaction audit record",
+      "type": "object",
+      "properties": {
+        "ticketNumber": { "type": "string" },
+        "nicheCode": { "type": "string", "enum": ["RESTAURANT", "WATER_PLANT", "RETAIL", "SERVICES"] },
+        "customerName": { "type": "string" },
+        "totalUsd": { "type": "number" },
+        "totalBs": { "type": "number" },
+        "exchangeRate": { "type": "number" },
+        "paymentSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ticketNumber",
+        "nicheCode",
+        "customerName",
+        "totalUsd",
+        "totalBs",
+        "exchangeRate",
+        "paymentSummary",
+        "createdAt"
+      ]
+    },
+    "CampaignSyncDoc": {
+      "title": "CampaignSyncDoc",
+      "description": "Published social marketing campaign",
+      "type": "object",
+      "properties": {
+        "nicheCode": { "type": "string", "enum": ["RESTAURANT", "WATER_PLANT", "RETAIL", "SERVICES"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "discountBadge": { "type": "string" },
+        "targetNetwork": { "type": "string" },
+        "activeCampaign": { "type": "boolean" },
+        "sharesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "nicheCode",
+        "title",
+        "message",
+        "discountBadge",
+        "targetNetwork",
+        "activeCampaign",
+        "sharesCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AiSessionLogDoc": {
+      "title": "AiSessionLogDoc",
+      "description": "Gemini AI Studio interaction audit entry",
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["CHAT", "SEARCH", "MAPS", "IMAGE", "AUDIO"] },
+        "modelName": { "type": "string" },
+        "prompt": { "type": "string" },
+        "responsePreview": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mode", "modelName", "prompt", "responsePreview", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfileDoc" },
+      "description": "Owner-scoped workspace & user profile document"
+    },
+    "/users/{userId}/sectors/{sectorId}": {
+      "schema": { "$ref": "#/entities/SectorSyncDoc" },
+      "description": "Owner-scoped municipal sectors"
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskSyncDoc" },
+      "description": "Owner-scoped municipal tasks and field reports"
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionSyncDoc" },
+      "description": "Owner-scoped POS & Portal sales tickets"
+    },
+    "/users/{userId}/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/CampaignSyncDoc" },
+      "description": "Owner-scoped social promotional campaigns"
+    },
+    "/users/{userId}/aiLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiSessionLogDoc" },
+      "description": "Owner-scoped Gemini AI Studio activity log"
+    }
+  }
+}
