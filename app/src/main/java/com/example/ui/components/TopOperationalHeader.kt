@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CurrencyExchange
@@ -89,6 +90,7 @@ fun TopOperationalHeader(
     onOpenRateEditor: () -> Unit,
     onOpenCloseShift: () -> Unit,
     onOpenCitySmart: () -> Unit = {},
+    onOpenAiStudio: () -> Unit = {},
     showCitySmartButton: Boolean = true
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "db_pulse")
@@ -311,6 +313,31 @@ fun TopOperationalHeader(
                         color = niche.accentColor
                     )
                 }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(com.example.ui.theme.AccentViolet.copy(alpha = 0.16f))
+                            .border(1.dp, com.example.ui.theme.AccentViolet.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .clickable { onOpenAiStudio() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("open_ai_studio_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "Abrir Estudio Gemini IA",
+                            tint = com.example.ui.theme.AccentViolet,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "IA",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = com.example.ui.theme.AccentViolet
+                        )
+                    }
 
                 if (showCitySmartButton) {
                     Row(

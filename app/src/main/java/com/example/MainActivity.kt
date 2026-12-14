@@ -8,11 +8,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.outlined.Inventory
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,12 +44,15 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -54,8 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.auth.GoogleAuthHelper
 import com.example.data.model.AppTab
 import com.example.data.model.BusinessNiche
+import com.example.data.model.UserRole
+import com.example.data.model.VenezuelaTerritoryData
 import com.example.ui.components.CheckoutMultipagoSheet
 import com.example.ui.components.CloseShiftAuditDialog
 import com.example.ui.components.ExchangeRateDialog
@@ -67,6 +78,7 @@ import com.example.ui.components.TopOperationalHeader
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ClientPortalScreen
 import com.example.ui.screens.ConnectionsScreen
+import com.example.ui.screens.NexusAiStudioScreen
 import com.example.ui.screens.OperationsScreen
 import com.example.ui.screens.PosScreen
 import com.example.ui.screens.ReconciliationScreen
@@ -74,6 +86,7 @@ import com.example.ui.screens.ShiftOpeningScreen
 import com.example.ui.screens.StockScreen
 import com.example.ui.screens.WorkerFieldScreen
 import com.example.ui.screens.citysmart.CitySmartScreen
+import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.NexusBg
 import com.example.ui.theme.NexusCard
 import com.example.ui.theme.NexusOpsTheme
@@ -82,6 +95,10 @@ import com.example.ui.theme.NexusTextSecondary
 import com.example.ui.viewmodel.NexusViewModel
 import com.example.util.configureAppCheck
 import com.example.util.ensureDefaultFirebaseApp
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -96,26 +113,130 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(NexusCard.toArgb())
         )
         setContent {
-            NexusOpsProApp()
+            NexusAuthRoot()
         }
     }
 }
 
 @Composable
-fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
+fun NexusAuthRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var isCheckingAutoAuth by remember { mutableStateOf(Firebase.auth.currentUser == null) }
+    var isSigningIn by remember { mutableStateOf(false) }
+    var preAuthError by remember { mutableStateOf<String?>(null) }
+
+    var pendingRole by remember { mutableStateOf(UserRole.ADMIN) }
+    var pendingCompany by remember { mutableStateOf("") }
+    var pendingNiche by remember { mutableStateOf(BusinessNiche.RESTAURANT) }
+
+    DisposableEffect(Unit) {
+        val auth = Firebase.auth
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            firebaseUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose {
+            auth.removeAuthStateListener(listener)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Firebase.auth.currentUser == null) {
+            GoogleAuthHelper.attemptAutoSignIn(context)
+        }
+        isCheckingAutoAuth = false
+    }
+
+    if (firebaseUser == null) {
+        NexusOpsTheme(accentColor = pendingNiche.accentColor) {
+            if (isCheckingAutoAuth) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(NexusBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = AccentEmerald)
+                        Text(
+                            text = "Verificando sesión Google...",
+                            color = NexusTextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            } else {
+                AuthScreen(
+                    isSigningIn = isSigningIn,
+                    authError = preAuthError,
+                    onClearError = { preAuthError = null },
+                    onGoogleSignIn = { company, role, niche ->
+                        pendingCompany = company
+                        pendingRole = role
+                        pendingNiche = niche
+                        isSigningIn = true
+                        preAuthError = null
+                        scope.launch {
+                            GoogleAuthHelper.signInWithGoogle(context).onFailure { err ->
+                                preAuthError = err.localizedMessage ?: "No se pudo autenticar con Google"
+                            }
+                            isSigningIn = false
+                        }
+                    }
+                )
+            }
+        }
+    } else {
+        val currentUser = firebaseUser!!
+        val uid = currentUser.uid
+        key(uid) {
+            val vm: NexusViewModel = viewModel(key = uid)
+            LaunchedEffect(uid) {
+                vm.onFirebaseGoogleSignedIn(
+                    firebaseUser = currentUser,
+                    preferredRole = pendingRole,
+                    companyName = pendingCompany,
+                    preferredNiche = pendingNiche
+                )
+            }
+            NexusOpsProApp(
+                uid = uid,
+                vm = vm,
+                onSignOutGoogle = {
+                    scope.launch {
+                        GoogleAuthHelper.signOutGoogle(context)
+                        vm.logoutUser()
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun NexusOpsProApp(
+    uid: String = "default",
+    vm: NexusViewModel = viewModel(),
+    onSignOutGoogle: () -> Unit = { vm.logoutUser() }
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val config by vm.config.collectAsStateWithLifecycle()
-    val users by vm.users.collectAsStateWithLifecycle()
     val activeUser by vm.activeUser.collectAsStateWithLifecycle()
     val activeUserRole by vm.activeUserRole.collectAsStateWithLifecycle()
-    val authError by vm.authError.collectAsStateWithLifecycle()
     val activeShift by vm.activeShift.collectAsStateWithLifecycle()
     val liveClock by vm.liveClockText.collectAsStateWithLifecycle()
     val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
     val isCitySmartOpen by vm.isCitySmartOpen.collectAsStateWithLifecycle()
+    val isAiStudioOpen by vm.isAiStudioOpen.collectAsStateWithLifecycle()
     val products by vm.products.collectAsStateWithLifecycle()
     val inventory by vm.inventory.collectAsStateWithLifecycle()
     val customers by vm.customers.collectAsStateWithLifecycle()
@@ -136,12 +257,15 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
     val municipalWorkers by vm.municipalWorkers.collectAsStateWithLifecycle()
     val municipalTasks by vm.municipalTasks.collectAsStateWithLifecycle()
     val centralSyncStatus by vm.centralSyncStatus.collectAsStateWithLifecycle()
+    val cloudSyncStatus by vm.cloudSyncStatus.collectAsStateWithLifecycle()
     val isSyncingCentral by vm.isSyncingCentral.collectAsStateWithLifecycle()
     val facebookGraphResult by vm.facebookGraphResult.collectAsStateWithLifecycle()
     val isLoadingFacebook by vm.isLoadingFacebook.collectAsStateWithLifecycle()
 
     val currentNiche = BusinessNiche.fromCode(config.activeNicheCode)
     val accentColor = currentNiche.accentColor
+    val activeState = VenezuelaTerritoryData.findState(config.activeStateId)
+    val activeMun = VenezuelaTerritoryData.findMunicipality(activeState.id, config.activeMunicipalityId)
 
     var showNicheSwitcher by remember { mutableStateOf(false) }
     var showRateEditor by remember { mutableStateOf(false) }
@@ -215,13 +339,29 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
 
     NexusOpsTheme(accentColor = accentColor) {
         if (activeUser == null) {
-            AuthScreen(
-                existingUsers = users,
-                authError = authError,
-                onClearError = vm::clearAuthError,
-                onLogin = vm::loginUser,
-                onRegister = vm::registerUser,
-                onQuickLogin = vm::quickLoginUser
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NexusBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(color = accentColor)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Sincronizando espacio Cloud + Room...", color = NexusTextSecondary, fontSize = 13.sp)
+                }
+            }
+        } else if (isAiStudioOpen) {
+            NexusAiStudioScreen(
+                uidKey = uid,
+                activeLat = activeMun.lat,
+                activeLng = activeMun.lng,
+                territoryLabel = "${activeMun.name}, Edo. ${activeState.name}",
+                accentColor = accentColor,
+                onClose = { vm.setAiStudioOpen(false) }
             )
         } else if (activeUserRole.isClientPortalOnly) {
             ClientPortalScreen(
@@ -235,7 +375,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 lastCompletedTx = lastCompletedTx,
                 accentColor = accentColor,
                 snackbarHostState = snackbarHostState,
-                onLogout = vm::logoutUser,
+                onLogout = onSignOutGoogle,
                 onAddToCart = vm::addToCart,
                 onClearCart = vm::clearCart,
                 onSubmitOrder = vm::submitClientPortalOrder,
@@ -250,7 +390,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 workers = municipalWorkers,
                 tasks = municipalTasks,
                 snackbarHostState = snackbarHostState,
-                onLogout = vm::logoutUser,
+                onLogout = onSignOutGoogle,
                 onWorkerCheckIn = vm::updateWorkerSelfCheckIn,
                 onUpdateTaskProgress = vm::updateWorkerTaskProgress,
                 onSubmitFaultReport = vm::submitRestrictedFieldFaultReport,
@@ -268,7 +408,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                 config = config,
                 activeUser = activeUser,
                 liveClockText = liveClock,
-                onLogout = vm::logoutUser,
+                onLogout = onSignOutGoogle,
                 onOpenShift = { shiftType, operator, cashUsd, cashBs, rate, niche ->
                     vm.openShift(shiftType, operator, cashUsd, cashBs, rate, niche)
                 },
@@ -277,6 +417,8 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
             )
         } else if (isCitySmartOpen && activeUserRole.canAccessCitySmartFull) {
             CitySmartScreen(
+                uidKey = uid,
+                onOpenAiStudio = { vm.setAiStudioOpen(true) },
                 onExitCitySmart = { vm.setCitySmartOpen(false) }
             )
         } else {
@@ -301,6 +443,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                         onOpenRateEditor = { showRateEditor = true },
                         onOpenCloseShift = { showCloseShiftDialog = true },
                         onOpenCitySmart = { vm.setCitySmartOpen(true) },
+                        onOpenAiStudio = { vm.setAiStudioOpen(true) },
                         showCitySmartButton = activeUserRole.canAccessCitySmartFull
                     )
                 },
@@ -413,7 +556,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                             activeUser = activeUser,
                             currentNiche = currentNiche,
                             webhookLogs = webhookLogs,
-                            onLogout = vm::logoutUser,
+                            onLogout = onSignOutGoogle,
                             onSwitchNiche = vm::switchNiche,
                             onSaveConfig = vm::updateConfigSettings,
                             onForceSendShiftWhatsApp = { vm.sendCurrentShiftCloseWhatsApp(context) },
@@ -442,7 +585,11 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
                             onRequireProLicense = { feat -> licenseDialogFeature = feat },
                             facebookResult = facebookGraphResult,
                             isFetchingFacebook = isLoadingFacebook,
-                            onFetchFacebookGraph = vm::queryFacebookGraphApi
+                            onFetchFacebookGraph = vm::queryFacebookGraphApi,
+                            cloudSyncStatus = cloudSyncStatus,
+                            onSyncCloudFirestore = vm::syncAllToCloudFirestore,
+                            onSwitchRole = vm::switchWorkspaceRole,
+                            onOpenAiStudio = { vm.setAiStudioOpen(true) }
                         )
                     }
                 }
@@ -548,7 +695,7 @@ fun NexusOpsProApp(vm: NexusViewModel = viewModel()) {
             )
         }
 
-        if (!activeUserRole.isClientPortalOnly) {
+        if (!activeUserRole.isClientPortalOnly && !isAiStudioOpen) {
             lastCompletedTx?.let { completedTx ->
                 PostSaleReceiptDialog(
                     transaction = completedTx,

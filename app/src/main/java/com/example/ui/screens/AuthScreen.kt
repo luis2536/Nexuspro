@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,38 +20,26 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Business
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,14 +51,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.local.UserAccountEntity
 import com.example.data.model.BusinessNiche
 import com.example.data.model.UserRole
 import com.example.ui.components.SyntropyLabsSignatureFooter
@@ -89,38 +73,20 @@ import com.example.ui.theme.StatusDanger
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
-    existingUsers: List<UserAccountEntity>,
+    isSigningIn: Boolean,
     authError: String?,
     onClearError: () -> Unit,
-    onLogin: (email: String, password: String) -> Unit,
-    onRegister: (
-        fullName: String,
-        email: String,
+    onGoogleSignIn: (
         companyName: String,
         role: UserRole,
-        niche: BusinessNiche,
-        password: String
-    ) -> Unit,
-    onQuickLogin: (userId: String) -> Unit
+        niche: BusinessNiche
+    ) -> Unit
 ) {
-    // 0 = Registro de Usuario / Empresa, 1 = Iniciar Sesión
-    var authTab by remember { mutableIntStateOf(0) }
+    var workspaceCompany by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf(UserRole.ADMIN) }
+    var selectedNiche by remember { mutableStateOf(BusinessNiche.RESTAURANT) }
 
-    // Registration fields
-    var regName by remember { mutableStateOf("") }
-    var regEmail by remember { mutableStateOf("") }
-    var regCompany by remember { mutableStateOf("") }
-    var regRole by remember { mutableStateOf(UserRole.ADMIN) }
-    var regNiche by remember { mutableStateOf(BusinessNiche.RESTAURANT) }
-    var regPassword by remember { mutableStateOf("") }
-    var showRegPassword by remember { mutableStateOf(false) }
-
-    // Login fields
-    var loginEmail by remember { mutableStateOf("admin@nexusops.pro") }
-    var loginPassword by remember { mutableStateOf("1234") }
-    var showLoginPassword by remember { mutableStateOf(false) }
-
-    val accent = if (authTab == 0) regNiche.accentColor else AccentEmerald
+    val accent = selectedNiche.accentColor
 
     Box(
         modifier = Modifier
@@ -156,7 +122,7 @@ fun AuthScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(168.dp)
+                        .height(176.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_saas_hero_1794571747595),
@@ -209,7 +175,7 @@ fun AuthScreen(
                                     border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.55f))
                                 ) {
                                     Text(
-                                        text = "SAAS LOCAL",
+                                        text = "CLOUD + LOCAL",
                                         fontFamily = JetBrainsMono,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
@@ -219,39 +185,13 @@ fun AuthScreen(
                                 }
                             }
                             Text(
-                                text = "Ecosistema Empresarial Multi-Nicho • POS, Inventario & Operaciones",
+                                text = "POS Multi-Nicho, City Smart LOPPM, Estudio Gemini IA y Cloud Firestore",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NexusTextSecondary
                             )
                         }
                     }
                 }
-            }
-
-            // Segmented Auth Switcher
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = authTab == 0,
-                    onClick = {
-                        authTab = 0
-                        onClearError()
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = { Icon(Icons.Default.PersonAdd, null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Registrar Cuenta", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
-                    modifier = Modifier.testTag("auth_tab_register")
-                )
-                SegmentedButton(
-                    selected = authTab == 1,
-                    onClick = {
-                        authTab = 1
-                        onClearError()
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = { Icon(Icons.AutoMirrored.Filled.Login, null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Iniciar Sesión", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
-                    modifier = Modifier.testTag("auth_tab_login")
-                )
             }
 
             if (authError != null) {
@@ -272,268 +212,144 @@ fun AuthScreen(
                 }
             }
 
-            if (authTab == 0) {
-                // SAAS USER & WORKSPACE REGISTRATION
-                Surface(
-                    color = NexusCard,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, NexusBorder)
+            // Google Identity + Workspace Role Configuration Card
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, NexusBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "Alta de Usuario y Espacio Empresarial",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = NexusTextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        OutlinedTextField(
-                            value = regName,
-                            onValueChange = { regName = it; onClearError() },
-                            label = { Text("Nombre Completo *") },
-                            leadingIcon = { Icon(Icons.Default.Person, null) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("reg_name_input")
-                        )
-
-                        OutlinedTextField(
-                            value = regEmail,
-                            onValueChange = { regEmail = it; onClearError() },
-                            label = { Text("Correo Corporativo *") },
-                            leadingIcon = { Icon(Icons.Default.Email, null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("reg_email_input")
-                        )
-
-                        OutlinedTextField(
-                            value = regCompany,
-                            onValueChange = { regCompany = it },
-                            label = { Text("Nombre de tu Empresa / Sucursal") },
-                            placeholder = { Text(regNiche.defaultBusinessName) },
-                            leadingIcon = { Icon(Icons.Default.Business, null) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("reg_company_input")
-                        )
-
-                        OutlinedTextField(
-                            value = regPassword,
-                            onValueChange = { regPassword = it; onClearError() },
-                            label = { Text("Contraseña o PIN (mín. 4 dígitos) *") },
-                            leadingIcon = { Icon(Icons.Default.Lock, null) },
-                            trailingIcon = {
-                                IconButton(onClick = { showRegPassword = !showRegPassword }) {
-                                    Icon(
-                                        if (showRegPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Mostrar contraseña"
-                                    )
-                                }
-                            },
-                            visualTransformation = if (showRegPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("reg_password_input")
-                        )
-
-                        Text("Rol Operativo SaaS", fontSize = 12.sp, color = NexusTextSecondary, fontWeight = FontWeight.Medium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            UserRole.entries.forEach { role ->
-                                FilterChip(
-                                    selected = role == regRole,
-                                    onClick = { regRole = role },
-                                    leadingIcon = { Icon(Icons.Default.Badge, null, modifier = Modifier.size(14.dp)) },
-                                    label = { Text(role.label, fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = accent.copy(alpha = 0.22f),
-                                        selectedLabelColor = accent
-                                    )
-                                )
-                            }
-                        }
-
-                        Text("Rubro Principal", fontSize = 12.sp, color = NexusTextSecondary, fontWeight = FontWeight.Medium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            BusinessNiche.entries.forEach { niche ->
-                                FilterChip(
-                                    selected = niche == regNiche,
-                                    onClick = { regNiche = niche },
-                                    label = { Text(niche.defaultBusinessName, fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = niche.accentColor.copy(alpha = 0.22f),
-                                        selectedLabelColor = niche.accentColor
-                                    )
-                                )
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                onRegister(
-                                    regName,
-                                    regEmail,
-                                    regCompany,
-                                    regRole,
-                                    regNiche,
-                                    regPassword
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = NexusBg),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("reg_submit_button")
-                        ) {
-                            Icon(Icons.Default.VerifiedUser, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("CREAR CUENTA Y ENTRAR", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            } else {
-                // LOGIN CARD
-                Surface(
-                    color = NexusCard,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, NexusBorder)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Acceso Corporativo Local",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = NexusTextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        OutlinedTextField(
-                            value = loginEmail,
-                            onValueChange = { loginEmail = it; onClearError() },
-                            label = { Text("Correo Corporativo") },
-                            leadingIcon = { Icon(Icons.Default.Email, null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        OutlinedTextField(
-                            value = loginPassword,
-                            onValueChange = { loginPassword = it; onClearError() },
-                            label = { Text("Contraseña / PIN") },
-                            leadingIcon = { Icon(Icons.Default.Lock, null) },
-                            trailingIcon = {
-                                IconButton(onClick = { showLoginPassword = !showLoginPassword }) {
-                                    Icon(
-                                        if (showLoginPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Mostrar contraseña"
-                                    )
-                                }
-                            },
-                            visualTransformation = if (showLoginPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Button(
-                            onClick = { onLogin(loginEmail, loginPassword) },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = NexusBg),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("login_submit_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Login, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("INICIAR SESIÓN", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
-            // Quick 1-Tap Access for Existing / Demo Accounts
-            if (existingUsers.isNotEmpty()) {
-                Surface(
-                    color = NexusCardElevated,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.35f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Bolt, null, tint = AccentCyan, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.VerifiedUser, null, tint = AccentEmerald, modifier = Modifier.size(20.dp))
+                        Column {
                             Text(
-                                text = "Acceso Rápido 1-Clic (Cuentas Demo / Locales)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AccentCyan
+                                text = "Acceso Seguro con Google",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NexusTextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Autenticación oficial Firebase + sincronización Cloud Firestore",
+                                fontSize = 11.sp,
+                                color = NexusTextSecondary
                             )
                         }
+                    }
 
-                        existingUsers.forEach { user ->
-                            val userNiche = BusinessNiche.fromCode(user.nicheCode)
-                            Surface(
-                                color = NexusCard,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, NexusBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onQuickLogin(user.id) }
-                                    .testTag("quick_login_${user.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(userNiche.accentColor.copy(alpha = 0.2f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = user.fullName.take(1).uppercase(java.util.Locale.getDefault()),
-                                                fontWeight = FontWeight.Bold,
-                                                color = userNiche.accentColor
-                                            )
-                                        }
-                                        Spacer(Modifier.width(10.dp))
-                                        Column {
-                                            Text(user.fullName, fontWeight = FontWeight.Bold, color = NexusTextPrimary, fontSize = 13.sp)
-                                            Text("${user.companyName} • ${user.role}", fontSize = 11.sp, color = NexusTextSecondary)
-                                        }
-                                    }
-                                    Text(
-                                        text = "Entrar →",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = userNiche.accentColor
-                                    )
-                                }
-                            }
+                    OutlinedTextField(
+                        value = workspaceCompany,
+                        onValueChange = { workspaceCompany = it; onClearError() },
+                        label = { Text("Empresa / Alcaldía / Sucursal (Opcional)") },
+                        placeholder = { Text(selectedNiche.defaultBusinessName) },
+                        leadingIcon = { Icon(Icons.Default.Business, null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("google_workspace_company_input")
+                    )
+
+                    Text(
+                        text = "Rol inicial del espacio de trabajo",
+                        fontSize = 12.sp,
+                        color = NexusTextSecondary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        UserRole.entries.forEach { role ->
+                            FilterChip(
+                                selected = role == selectedRole,
+                                onClick = { selectedRole = role; onClearError() },
+                                leadingIcon = { Icon(Icons.Default.Badge, null, modifier = Modifier.size(14.dp)) },
+                                label = { Text(role.label, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = accent
+                                )
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Rubro principal inicial",
+                        fontSize = 12.sp,
+                        color = NexusTextSecondary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BusinessNiche.entries.forEach { niche ->
+                            FilterChip(
+                                selected = niche == selectedNiche,
+                                onClick = { selectedNiche = niche; onClearError() },
+                                label = { Text(niche.defaultBusinessName, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = niche.accentColor.copy(alpha = 0.22f),
+                                    selectedLabelColor = niche.accentColor
+                                )
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { onGoogleSignIn(workspaceCompany, selectedRole, selectedNiche) },
+                        enabled = !isSigningIn,
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = NexusBg),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("google_sign_in_button")
+                    ) {
+                        if (isSigningIn) {
+                            CircularProgressIndicator(
+                                color = NexusBg,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Conectando con Google...", fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.google_sign_in_cta),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = NexusCardElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.3f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.CloudDone, null, tint = AccentCyan, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = "Al ingresar podrás alternar roles de demostración (Alcalde, Cajero POS, Campo o Cliente), abrir Estudio Gemini IA, GPS en vivo y Gemelo Digital 3D.",
+                                fontSize = 11.sp,
+                                color = NexusTextSecondary
+                            )
                         }
                     }
                 }

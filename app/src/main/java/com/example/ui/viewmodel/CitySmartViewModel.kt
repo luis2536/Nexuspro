@@ -30,6 +30,7 @@ import com.example.data.model.GovernmentLevel
 import com.example.data.model.VenezuelaMunicipality
 import com.example.data.model.VenezuelaState
 import com.example.data.model.VenezuelaTerritoryData
+import com.example.data.remote.FirestoreSyncRepository
 import com.example.util.CentralServerSyncEngine
 import com.example.util.Formatters
 import com.example.util.MunicipalAnalyticsEngine
@@ -68,6 +69,7 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
     private val db = NexusOpsDatabase.getInstance(application)
     private val repository = NexusRepository(db)
     private val aiRepository = CitySmartAiRepository(application)
+    private val firestoreSync = FirestoreSyncRepository(application)
     private var activeAiJob: Job? = null
 
     private val _selectedSubTab = MutableStateFlow(CitySmartTab.MAP)
@@ -262,9 +264,20 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
             tasks = tasks.value
         )
         val res = CentralServerSyncEngine.pushTelemetryToCentralServer(cfg.webhookUrl, payload)
-        _centralSyncStatus.value = res.message
+        val cloudSuffix = if (firestoreSync.currentUidOrNull() != null) {
+            val count = firestoreSync.syncWorkspaceSnapshot(
+                sectors = sectors.value,
+                tasks = tasks.value,
+                campaigns = emptyList()
+            ).getOrNull()
+            if (count != null) " • Cloud Firestore ($count docs)" else ""
+        } else {
+            ""
+        }
+        val combinedMsg = "${res.message}$cloudSuffix"
+        _centralSyncStatus.value = combinedMsg
         _isSyncingCentral.value = false
-        _snackbarEvents.tryEmit(res.message)
+        _snackbarEvents.tryEmit(combinedMsg)
     }
 
     fun updateSectorReportAndWaste(
@@ -285,6 +298,9 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
                 wasteProgressPct = wasteProgressPct.coerceIn(0, 100)
             )
             repository.upsertMunicipalSector(updated)
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.syncSector(updated)
+            }
             _snackbarEvents.tryEmit("Reporte y aseo de ${sector.name} actualizados")
         }
     }
@@ -329,6 +345,9 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
                 latestReportUpdatedAt = now
             )
             repository.upsertMunicipalSector(newSector)
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.syncSector(newSector)
+            }
             _selectedSectorId.value = newSector.id
             _snackbarEvents.tryEmit("Sector ${newSector.name} agregado al mapa municipal")
         }
@@ -488,6 +507,10 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
                 else -> sector
             }
             repository.upsertMunicipalSector(updatedSector)
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.syncTask(task)
+                firestoreSync.syncSector(updatedSector)
+            }
             _snackbarEvents.tryEmit("Registro $category guardado en ${sector.name}")
         }
     }
@@ -500,14 +523,16 @@ class CitySmartViewModel(application: Application) : AndroidViewModel(applicatio
         photoUri: String = task.photoUri
     ) {
         viewModelScope.launch {
-            repository.upsertMunicipalTask(
-                task.copy(
-                    status = nextStatus,
-                    progressPct = progressPct.coerceIn(0, 100),
-                    hoursLogged = (task.hoursLogged + additionalHours).coerceAtLeast(0.0),
-                    photoUri = photoUri
-                )
+            val updated = task.copy(
+                status = nextStatus,
+                progressPct = progressPct.coerceIn(0, 100),
+                hoursLogged = (task.hoursLogged + additionalHours).coerceAtLeast(0.0),
+                photoUri = photoUri
             )
+            repository.upsertMunicipalTask(updated)
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.syncTask(updated)
+            }
             _snackbarEvents.tryEmit("${task.title}: $progressPct% ($nextStatus)")
         }
     }

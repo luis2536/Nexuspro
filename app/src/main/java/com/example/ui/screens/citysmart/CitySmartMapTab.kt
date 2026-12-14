@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.SupervisorAccount
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -107,6 +109,8 @@ import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
 import com.example.util.Formatters
 import com.example.util.GeoTrackingUtils
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import kotlinx.coroutines.delay
 
 @Composable
@@ -167,6 +171,20 @@ fun CitySmartMapTab(
     var municipalityDropdownExpanded by remember { mutableStateOf(false) }
     var mapDisplayMode by remember { mutableStateOf(GeoMapDisplayMode.LIVE_MAP) }
 
+    var deviceGpsCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+
+    val fetchDeviceGps: () -> Unit = {
+        runCatching {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+                .addOnSuccessListener { loc ->
+                    if (loc != null) {
+                        deviceGpsCoords = loc.latitude to loc.longitude
+                    }
+                }
+        }
+    }
+
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -176,8 +194,10 @@ fun CitySmartMapTab(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        hasLocationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        hasLocationPermission = granted
+        if (granted) fetchDeviceGps()
     }
 
     var simulateTrucks by remember { mutableStateOf(true) }
@@ -494,45 +514,84 @@ fun CitySmartMapTab(
             }
         }
 
-        // 1. Live Map Header + Display Mode Switcher
+        // 1. Live Map Header + Display Mode Switcher (2D / Radar / 3D Twin / GPS)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Mapa en Vivo (${selectedMunicipality.name})",
+                    text = deviceGpsCoords?.let { (la, ln) ->
+                        "Mapa en Vivo (${selectedMunicipality.name}) • GPS ${GeoTrackingUtils.formatCoords(la, ln)}"
+                    } ?: "Mapa en Vivo (${selectedMunicipality.name})",
                     style = MaterialTheme.typography.titleSmall,
                     color = NexusTextPrimary,
                     fontWeight = FontWeight.Bold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = mapDisplayMode == GeoMapDisplayMode.LIVE_MAP,
-                        onClick = { mapDisplayMode = GeoMapDisplayMode.LIVE_MAP },
-                        leadingIcon = { Icon(Icons.Default.SatelliteAlt, null, modifier = Modifier.size(13.dp)) },
-                        label = { Text(if (isMapsConfigured) "GMaps" else "Mapa Live", fontSize = 10.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AccentCyan.copy(alpha = 0.22f),
-                            selectedLabelColor = AccentCyan
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = mapDisplayMode == GeoMapDisplayMode.LIVE_MAP,
+                            onClick = { mapDisplayMode = GeoMapDisplayMode.LIVE_MAP },
+                            leadingIcon = { Icon(Icons.Default.SatelliteAlt, null, modifier = Modifier.size(13.dp)) },
+                            label = { Text(if (isMapsConfigured) "GMaps" else "Mapa Live", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AccentCyan.copy(alpha = 0.22f),
+                                selectedLabelColor = AccentCyan
+                            )
                         )
-                    )
-                    FilterChip(
-                        selected = mapDisplayMode == GeoMapDisplayMode.TACTICAL_RADAR,
-                        onClick = { mapDisplayMode = GeoMapDisplayMode.TACTICAL_RADAR },
-                        leadingIcon = { Icon(Icons.Default.Radar, null, modifier = Modifier.size(13.dp)) },
-                        label = { Text("Radar", fontSize = 10.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AccentEmerald.copy(alpha = 0.22f),
-                            selectedLabelColor = AccentEmerald
+                    }
+                    item {
+                        FilterChip(
+                            selected = mapDisplayMode == GeoMapDisplayMode.TACTICAL_RADAR,
+                            onClick = { mapDisplayMode = GeoMapDisplayMode.TACTICAL_RADAR },
+                            leadingIcon = { Icon(Icons.Default.Radar, null, modifier = Modifier.size(13.dp)) },
+                            label = { Text("Radar", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AccentEmerald.copy(alpha = 0.22f),
+                                selectedLabelColor = AccentEmerald
+                            )
                         )
-                    )
+                    }
+                    item {
+                        FilterChip(
+                            selected = mapDisplayMode == GeoMapDisplayMode.DIGITAL_TWIN_3D,
+                            onClick = { mapDisplayMode = GeoMapDisplayMode.DIGITAL_TWIN_3D },
+                            leadingIcon = { Icon(Icons.Default.ViewInAr, null, modifier = Modifier.size(13.dp)) },
+                            label = { Text("3D Twin", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AccentViolet.copy(alpha = 0.22f),
+                                selectedLabelColor = AccentViolet
+                            ),
+                            modifier = Modifier.testTag("map_mode_3d_twin_chip")
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = deviceGpsCoords != null,
+                            onClick = {
+                                if (hasLocationPermission) {
+                                    fetchDeviceGps()
+                                } else {
+                                    permissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Default.MyLocation, null, modifier = Modifier.size(13.dp)) },
+                            label = { Text("Mi GPS", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AccentAmber.copy(alpha = 0.22f),
+                                selectedLabelColor = AccentAmber
+                            ),
+                            modifier = Modifier.testTag("map_capture_gps_chip")
+                        )
+                    }
                 }
             }
         }
 
-        // 2. Interactive Municipal Map (Google Maps SDK / OSM Street Live WebView / Radar Táctico)
+        // 2. Interactive Municipal Map (Google Maps SDK / OSM Street Live WebView / Radar Táctico / 3D Digital Twin)
         item {
             Surface(
                 color = NexusCard,
@@ -549,8 +608,8 @@ fun CitySmartMapTab(
                         sectors = sectors,
                         workers = workers,
                         selectedSector = activeSector,
-                        centerLat = selectedMunicipality.lat,
-                        centerLng = selectedMunicipality.lng,
+                        centerLat = deviceGpsCoords?.first ?: selectedMunicipality.lat,
+                        centerLng = deviceGpsCoords?.second ?: selectedMunicipality.lng,
                         truckPhase = truckPhase,
                         hasLocationPermission = hasLocationPermission,
                         onSelectSector = { onSelectSector(it) },
@@ -566,6 +625,7 @@ fun CitySmartMapTab(
                             .padding(8.dp)
                     ) {
                         val badgeText = when {
+                            mapDisplayMode == GeoMapDisplayMode.DIGITAL_TWIN_3D -> "GEMELO DIGITAL 3D • TOCA EDIFICIOS"
                             mapDisplayMode == GeoMapDisplayMode.TACTICAL_RADAR -> "RADAR TÁCTICO • TOCA UN SECTOR"
                             isMapsConfigured -> "GOOGLE MAPS LIVE • ${selectedMunicipality.name.uppercase()}"
                             else -> "MAPA CALLES EN VIVO (OSM) • ${selectedMunicipality.name.uppercase()}"

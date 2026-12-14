@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
@@ -99,8 +100,10 @@ import java.util.Locale
 
 @Composable
 fun CitySmartScreen(
+    uidKey: String = "default",
+    onOpenAiStudio: () -> Unit = {},
     onExitCitySmart: () -> Unit,
-    vm: CitySmartViewModel = viewModel()
+    vm: CitySmartViewModel = viewModel(key = "city_smart_$uidKey")
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -167,6 +170,7 @@ fun CitySmartScreen(
                     isMayorMode = isMayorMode,
                     isMultiWindowEnabled = showDualPane,
                     onExitCitySmart = onExitCitySmart,
+                    onOpenAiStudio = onOpenAiStudio,
                     onToggleMayorMode = { vm.setMayorMode(!isMayorMode) },
                     onToggleMultiWindow = {
                         vm.setMultiWindowEnabled(!isMultiWindowEnabled)
@@ -452,6 +456,7 @@ private fun CitySmartTopHeader(
     isMayorMode: Boolean,
     isMultiWindowEnabled: Boolean,
     onExitCitySmart: () -> Unit,
+    onOpenAiStudio: () -> Unit,
     onToggleMayorMode: () -> Unit,
     onToggleMultiWindow: () -> Unit,
     onOpenAlarms: () -> Unit
@@ -589,6 +594,34 @@ private fun CitySmartTopHeader(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isMultiWindowEnabled) AccentViolet else NexusTextPrimary
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onOpenAiStudio,
+                    color = AccentViolet.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.7f)),
+                    modifier = Modifier.testTag("city_smart_ai_studio_shortcut")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = "Estudio IA",
+                            tint = AccentViolet,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Estudio IA",
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentViolet
                         )
                     }
                 }

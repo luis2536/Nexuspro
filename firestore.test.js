@@ -19,7 +19,7 @@ const {
   getDocs,
   serverTimestamp,
   Timestamp,
-} = require("/usr/local/lib/node_modules/firebase/firestore");
+} = require("/usr/local/lib/node_modules/@firebase/rules-unit-testing/node_modules/firebase/firestore");
 
 const PROJECT_ID = "demo-nexusops-test";
 const RULES_PATH = "firestore.rules";

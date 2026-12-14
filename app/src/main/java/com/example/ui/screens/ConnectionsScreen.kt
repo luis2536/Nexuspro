@@ -25,7 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Http
@@ -131,7 +133,11 @@ fun ConnectionsScreen(
     onRequireProLicense: (String) -> Unit = {},
     facebookResult: FacebookGraphResult? = null,
     isFetchingFacebook: Boolean = false,
-    onFetchFacebookGraph: (pageOrHandle: String, accessToken: String) -> Unit = { _, _ -> }
+    onFetchFacebookGraph: (pageOrHandle: String, accessToken: String) -> Unit = { _, _ -> },
+    cloudSyncStatus: String = "",
+    onSyncCloudFirestore: () -> Unit = {},
+    onSwitchRole: (UserRole) -> Unit = {},
+    onOpenAiStudio: () -> Unit = {}
 ) {
     val accent = currentNiche.accentColor
 
@@ -198,6 +204,125 @@ fun ConnectionsScreen(
                             Icon(Icons.AutoMirrored.Filled.Logout, null, tint = StatusDanger, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Salir", color = StatusDanger, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 0-AI. Estudio IA Gemini (Chat, Google Search, Google Maps, Imagen, Audio) & Cloud Firestore
+        item {
+            Surface(
+                color = com.example.ui.theme.AccentViolet.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, com.example.ui.theme.AccentViolet.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenAiStudio() }
+                    .testTag("connections_ai_studio_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "Estudio IA Gemini",
+                            tint = com.example.ui.theme.AccentViolet,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "ESTUDIO GEMINI IA • MULTIMODAL",
+                                fontWeight = FontWeight.Bold,
+                                color = com.example.ui.theme.AccentViolet,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = "Chat IA, Search y Maps Grounding GPS, Creación/Edición de Imágenes y Voz",
+                                fontSize = 11.sp,
+                                color = NexusTextSecondary
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Abrir →",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = com.example.ui.theme.AccentViolet
+                    )
+                }
+            }
+        }
+
+        // 0-CLOUD. Cloud Firestore Sync & Workspace Role Switcher
+        item {
+            Surface(
+                color = NexusCard,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.45f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "CLOUD FIRESTORE & ROL ACTIVO",
+                                fontFamily = JetBrainsMono,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AccentCyan
+                            )
+                            Text(
+                                text = cloudSyncStatus.ifBlank { "Conectado a Firebase Firestore" },
+                                fontSize = 11.sp,
+                                color = NexusTextSecondary
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onSyncCloudFirestore,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f)),
+                            modifier = Modifier.testTag("sync_cloud_firestore_button")
+                        ) {
+                            Icon(Icons.Default.CloudSync, null, tint = AccentCyan, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Sync Nube", fontSize = 11.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        text = "Cambiar vista de rol SaaS (Admin, Alcalde, Cajero, Campo o Cliente):",
+                        fontSize = 11.sp,
+                        color = NexusTextSecondary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        UserRole.entries.forEach { role ->
+                            FilterChip(
+                                selected = role == activeRole,
+                                onClick = { onSwitchRole(role) },
+                                label = { Text(role.label, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = accent
+                                ),
+                                modifier = Modifier.testTag("switch_role_chip_${role.name}")
+                            )
                         }
                     }
                 }

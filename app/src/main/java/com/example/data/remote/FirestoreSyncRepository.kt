@@ -120,6 +120,7 @@ class FirestoreSyncRepository(context: Context) {
         } else {
             ref.set(doc.toCreateMap()).await()
         }
+        Unit
     }.onFailure { e ->
         FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}", auth)
     }
@@ -147,6 +148,7 @@ class FirestoreSyncRepository(context: Context) {
         } else {
             ref.set(doc.toCreateMap()).await()
         }
+        Unit
     }.onFailure { e ->
         FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/sectors/${sector.id}", auth)
     }
@@ -170,6 +172,7 @@ class FirestoreSyncRepository(context: Context) {
         } else {
             ref.set(doc.toCreateMap()).await()
         }
+        Unit
     }.onFailure { e ->
         FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/tasks/${task.id}", auth)
     }
@@ -210,6 +213,7 @@ class FirestoreSyncRepository(context: Context) {
         } else {
             ref.set(doc.toCreateMap()).await()
         }
+        Unit
     }.onFailure { e ->
         FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/campaigns/${campaign.id}", auth)
     }
@@ -217,6 +221,7 @@ class FirestoreSyncRepository(context: Context) {
     suspend fun deleteCampaign(campaignId: String): Result<Unit> = runCatching {
         val uid = requireUserId()
         db.collection("users").document(uid).collection("campaigns").document(campaignId).delete().await()
+        Unit
     }.onFailure { e ->
         FirestoreErrorHandler.handleFirestoreError(e, OperationType.DELETE, "users/${auth.currentUser?.uid}/campaigns/$campaignId", auth)
     }
@@ -236,6 +241,7 @@ class FirestoreSyncRepository(context: Context) {
             responsePreview = responsePreview
         )
         ref.set(doc.toCreateMap()).await()
+        Unit
     }.onFailure { e ->
         FirestoreErrorHandler.handleFirestoreError(e, OperationType.CREATE, "users/${auth.currentUser?.uid}/aiLogs", auth)
     }

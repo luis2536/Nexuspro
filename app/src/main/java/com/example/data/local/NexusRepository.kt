@@ -232,6 +232,58 @@ class NexusRepository(private val db: NexusOpsDatabase) {
         configDao.upsertConfig(cfg.copy(activeUserId = null))
     }
 
+    suspend fun upsertGoogleLinkedUser(
+        uid: String,
+        fullName: String,
+        email: String,
+        companyName: String,
+        role: UserRole,
+        niche: BusinessNiche
+    ): UserAccountEntity {
+        val cleanEmail = email.trim().lowercase(Locale.ROOT)
+        val cleanName = fullName.trim().ifBlank { cleanEmail.substringBefore("@").ifBlank { "Usuario Google" } }
+        val existing = userDao.getById(uid) ?: userDao.getByEmail(cleanEmail)
+        val now = System.currentTimeMillis()
+        val resolvedRole = existing?.role?.let { UserRole.fromLabel(it) } ?: role
+        val resolvedNiche = existing?.nicheCode?.let { BusinessNiche.fromCode(it) } ?: niche
+        val resolvedCompany = companyName.trim()
+            .ifBlank { existing?.companyName.orEmpty() }
+            .ifBlank { resolvedNiche.defaultBusinessName }
+
+        val linkedUser = UserAccountEntity(
+            id = uid,
+            fullName = cleanName,
+            email = cleanEmail,
+            companyName = resolvedCompany,
+            role = if (existing == null) role.label else resolvedRole.label,
+            nicheCode = if (existing == null) niche.code else resolvedNiche.code,
+            passwordHash = "google_oauth_linked",
+            salt = "firebase_auth",
+            createdAt = existing?.createdAt ?: now,
+            lastLoginAt = now
+        )
+
+        db.withTransaction {
+            userDao.upsert(linkedUser)
+            val cfg = configDao.getConfig() ?: DemoDataSeeder.defaultConfig()
+            configDao.upsertConfig(
+                cfg.copy(
+                    activeUserId = linkedUser.id,
+                    activeNicheCode = linkedUser.nicheCode,
+                    businessName = linkedUser.companyName
+                )
+            )
+        }
+        return linkedUser
+    }
+
+    suspend fun switchActiveUserRole(userId: String, newRole: UserRole): UserAccountEntity? {
+        val current = userDao.getById(userId) ?: return null
+        val updated = current.copy(role = newRole.label, lastLoginAt = System.currentTimeMillis())
+        userDao.upsert(updated)
+        return updated
+    }
+
     suspend fun resetDemoKeepingEverythingClean() {
         db.withTransaction {
             val currentUserId = configDao.getConfig()?.activeUserId

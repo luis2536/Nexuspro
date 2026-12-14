@@ -41,12 +41,14 @@ import com.example.data.model.VenezuelaMunicipality
 import com.example.data.model.VenezuelaState
 import com.example.data.model.VenezuelaTerritoryData
 import com.example.data.model.WebhookLogEntry
+import com.example.data.remote.FirestoreSyncRepository
 import com.example.util.CalendarAndSocialApis
 import com.example.util.CentralServerSyncEngine
 import com.example.util.FacebookGraphResult
 import com.example.util.Formatters
 import com.example.util.ReportPrintHelper
 import com.example.util.WebhookClient
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -87,6 +89,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     private val db = NexusOpsDatabase.getInstance(application)
     private val repository = NexusRepository(db)
     private val aiRepository = CitySmartAiRepository(application)
+    private val firestoreSync = FirestoreSyncRepository(application)
     private var socialAiJob: Job? = null
 
     private val _selectedTab = MutableStateFlow(AppTab.POS)
@@ -94,6 +97,9 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isCitySmartOpen = MutableStateFlow(false)
     val isCitySmartOpen: StateFlow<Boolean> = _isCitySmartOpen.asStateFlow()
+
+    private val _isAiStudioOpen = MutableStateFlow(false)
+    val isAiStudioOpen: StateFlow<Boolean> = _isAiStudioOpen.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -122,8 +128,11 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     private val _socialAiState = MutableStateFlow<MunicipalAiUiState>(MunicipalAiUiState.Idle)
     val socialAiState: StateFlow<MunicipalAiUiState> = _socialAiState.asStateFlow()
 
-    private val _centralSyncStatus = MutableStateFlow("Conectado • Room Local + Servidor Central")
+    private val _centralSyncStatus = MutableStateFlow("Conectado • Room Local + Cloud Firestore")
     val centralSyncStatus: StateFlow<String> = _centralSyncStatus.asStateFlow()
+
+    private val _cloudSyncStatus = MutableStateFlow("Cloud Firestore en espera de sesión Google")
+    val cloudSyncStatus: StateFlow<String> = _cloudSyncStatus.asStateFlow()
 
     private val _isSyncingCentral = MutableStateFlow(false)
     val isSyncingCentral: StateFlow<Boolean> = _isSyncingCentral.asStateFlow()
@@ -294,12 +303,122 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setAuthErrorMessage(message: String?) {
+        _authError.value = message
+    }
+
+    fun onFirebaseGoogleSignedIn(
+        firebaseUser: FirebaseUser,
+        preferredRole: UserRole = UserRole.ADMIN,
+        companyName: String = "",
+        preferredNiche: BusinessNiche = BusinessNiche.RESTAURANT
+    ) {
+        viewModelScope.launch {
+            _authError.value = null
+            repository.ensureSeeded()
+            val email = firebaseUser.email.orEmpty().ifBlank { "${firebaseUser.uid}@google.nexus" }
+            val displayName = firebaseUser.displayName.orEmpty().ifBlank { email.substringBefore("@") }
+            val linked = repository.upsertGoogleLinkedUser(
+                uid = firebaseUser.uid,
+                fullName = displayName,
+                email = email,
+                companyName = companyName,
+                role = preferredRole,
+                niche = preferredNiche
+            )
+            val niche = BusinessNiche.fromCode(linked.nicheCode)
+            _operationMode.value = niche.defaultOperationMode
+
+            val cfg = config.value.copy(
+                activeUserId = linked.id,
+                activeNicheCode = linked.nicheCode,
+                businessName = linked.companyName
+            )
+            val profileRes = firestoreSync.upsertUserProfile(
+                displayName = linked.fullName,
+                email = linked.email,
+                photoUrl = firebaseUser.photoUrl?.toString().orEmpty(),
+                companyName = linked.companyName,
+                roleLabel = linked.role,
+                config = cfg
+            )
+            val snapshotCount = firestoreSync.syncWorkspaceSnapshot(
+                sectors = municipalSectors.value,
+                tasks = municipalTasks.value,
+                campaigns = socialCampaigns.value
+            ).getOrDefault(0)
+            _cloudSyncStatus.value = if (profileRes.isSuccess) {
+                "Cloud Firestore Activo • ${linked.email} ($snapshotCount docs sync)"
+            } else {
+                "Modo Local activo • ${profileRes.exceptionOrNull()?.localizedMessage ?: "Sin red Cloud"}"
+            }
+            _centralSyncStatus.value = _cloudSyncStatus.value
+            _snackbarEvents.tryEmit("Sesión Google: ${linked.fullName} (${linked.role})")
+        }
+    }
+
+    fun switchWorkspaceRole(role: UserRole) {
+        val current = activeUser.value ?: return
+        viewModelScope.launch {
+            val updated = repository.switchActiveUserRole(current.id, role) ?: return@launch
+            if (!role.canAccessCitySmartFull) {
+                _isCitySmartOpen.value = false
+            }
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.upsertUserProfile(
+                    displayName = updated.fullName,
+                    email = updated.email,
+                    photoUrl = "",
+                    companyName = updated.companyName,
+                    roleLabel = updated.role,
+                    config = config.value
+                )
+            }
+            _snackbarEvents.tryEmit("Rol activo cambiado a: ${updated.role}")
+        }
+    }
+
+    fun syncAllToCloudFirestore() {
+        val user = activeUser.value
+        if (firestoreSync.currentUidOrNull() == null || user == null) {
+            _snackbarEvents.tryEmit("Inicia sesión con Google para sincronizar con Cloud Firestore")
+            return
+        }
+        viewModelScope.launch {
+            _isSyncingCentral.value = true
+            val prof = firestoreSync.upsertUserProfile(
+                displayName = user.fullName,
+                email = user.email,
+                photoUrl = "",
+                companyName = user.companyName,
+                roleLabel = user.role,
+                config = config.value
+            )
+            val count = firestoreSync.syncWorkspaceSnapshot(
+                sectors = municipalSectors.value,
+                tasks = municipalTasks.value,
+                campaigns = socialCampaigns.value
+            ).getOrDefault(0)
+            val status = if (prof.isSuccess) {
+                "Cloud Firestore Sincronizado ($count docs • ${Formatters.timeOnly(System.currentTimeMillis())})"
+            } else {
+                "Error Cloud Firestore: ${prof.exceptionOrNull()?.localizedMessage ?: "Reintentar"}"
+            }
+            _cloudSyncStatus.value = status
+            _centralSyncStatus.value = status
+            _isSyncingCentral.value = false
+            _snackbarEvents.tryEmit(status)
+        }
+    }
+
     fun logoutUser() {
         viewModelScope.launch {
             repository.logoutUser()
             _isCitySmartOpen.value = false
+            _isAiStudioOpen.value = false
             _cartItems.value = emptyList()
-            _snackbarEvents.tryEmit("Sesión cerrada • Vuelve a autenticarte")
+            _cloudSyncStatus.value = "Sesión cerrada"
+            _snackbarEvents.tryEmit("Sesión cerrada • Vuelve a autenticarte con Google")
         }
     }
 
@@ -309,6 +428,10 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _isCitySmartOpen.value = open
+    }
+
+    fun setAiStudioOpen(open: Boolean) {
+        _isAiStudioOpen.value = open
     }
 
     fun selectTab(tab: AppTab) {
@@ -367,6 +490,18 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ok = repository.activateLicense(code)
             if (ok) {
+                activeUser.value?.let { user ->
+                    if (firestoreSync.currentUidOrNull() != null) {
+                        firestoreSync.upsertUserProfile(
+                            displayName = user.fullName,
+                            email = user.email,
+                            photoUrl = "",
+                            companyName = user.companyName,
+                            roleLabel = user.role,
+                            config = config.value.copy(isProLicensed = true, licenseCode = code.trim())
+                        )
+                    }
+                }
                 _snackbarEvents.tryEmit("Licencia Nexus Pro activada • Todos los módulos desbloqueados")
             } else {
                 _snackbarEvents.tryEmit("Código de licencia inválido")
@@ -446,19 +581,29 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                 createdAt = System.currentTimeMillis()
             )
             repository.upsertSocialCampaign(campaign)
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.syncCampaign(campaign)
+            }
             _snackbarEvents.tryEmit("Campaña '$title' publicada para $targetNetwork y Portal Cliente")
         }
     }
 
     fun toggleSocialCampaign(campaign: SocialCampaignEntity) {
         viewModelScope.launch {
-            repository.upsertSocialCampaign(campaign.copy(isActive = !campaign.isActive))
+            val updated = campaign.copy(isActive = !campaign.isActive)
+            repository.upsertSocialCampaign(updated)
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.syncCampaign(updated)
+            }
         }
     }
 
     fun deleteSocialCampaign(campaignId: String) {
         viewModelScope.launch {
             repository.deleteSocialCampaign(campaignId)
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.deleteCampaign(campaignId)
+            }
             _snackbarEvents.tryEmit("Campaña eliminada")
         }
     }
@@ -642,6 +787,11 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             _lastCompletedTx.value = tx
             _snackbarEvents.tryEmit("Venta ${tx.ticketNumber} registrada • Stock descontado")
 
+            if (firestoreSync.currentUidOrNull() != null) {
+                val paySummary = payments.joinToString(", ") { "${it.methodLabel}: ${Formatters.usd(it.amountUsd)}" }
+                firestoreSync.syncTransaction(tx, paySummary)
+            }
+
             if (cfg.webhookUrl.isNotBlank()) {
                 val res = WebhookClient.sendSaleWebhook(cfg.webhookUrl, cfg.businessName, tx)
                 repository.markTransactionSynced(tx.id, res.success)
@@ -668,6 +818,9 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                 deliveryLat = deliveryLat,
                 deliveryLng = deliveryLng
             )
+            if (firestoreSync.currentUidOrNull() != null) {
+                firestoreSync.syncTransaction(tx, "${payment.methodLabel}: ${Formatters.usd(payment.amountUsd)}")
+            }
             _cartItems.value = emptyList()
             _lastCompletedTx.value = tx
             _snackbarEvents.tryEmit("Pedido ${tx.ticketNumber} enviado a despacho")
@@ -715,12 +868,24 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             tasks = municipalTasks.value
         )
         val res = CentralServerSyncEngine.pushTelemetryToCentralServer(cfg.webhookUrl, payload)
-        _centralSyncStatus.value = res.message
+        val cloudSuffix = if (firestoreSync.currentUidOrNull() != null) {
+            val count = firestoreSync.syncWorkspaceSnapshot(
+                sectors = municipalSectors.value,
+                tasks = municipalTasks.value,
+                campaigns = socialCampaigns.value
+            ).getOrNull()
+            if (count != null) " • Cloud Firestore ($count docs)" else ""
+        } else {
+            ""
+        }
+        val combinedStatus = "${res.message}$cloudSuffix"
+        _centralSyncStatus.value = combinedStatus
+        _cloudSyncStatus.value = combinedStatus
         if (cfg.webhookUrl.isNotBlank()) {
             prependWebhookLog(nodeType, cfg.webhookUrl, res.statusCode, res.success, res.message)
         }
         _isSyncingCentral.value = false
-        return res.message
+        return combinedStatus
     }
 
     fun submitRestrictedFieldFaultReport(

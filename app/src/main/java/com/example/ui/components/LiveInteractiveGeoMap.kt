@@ -74,7 +74,8 @@ import org.json.JSONObject
 
 enum class GeoMapDisplayMode {
     LIVE_MAP,
-    TACTICAL_RADAR
+    TACTICAL_RADAR,
+    DIGITAL_TWIN_3D
 }
 
 private class OsmMapJsBridge(
@@ -102,6 +103,16 @@ fun LiveInteractiveGeoMap(
     val isGoogleMapsKeyValid = remember { GeoTrackingUtils.isGoogleMapsKeyConfigured() }
 
     when {
+        mode == GeoMapDisplayMode.DIGITAL_TWIN_3D -> {
+            CitySmart3DWebView(
+                sectors = sectors,
+                workers = workers,
+                selectedSector = selectedSector,
+                truckPhase = truckPhase,
+                onSelectSector = onSelectSector,
+                modifier = modifier
+            )
+        }
         mode == GeoMapDisplayMode.TACTICAL_RADAR -> {
             MunicipalTacticalRadarCanvas(
                 sectors = sectors,
